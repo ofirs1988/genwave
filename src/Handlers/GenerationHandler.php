@@ -217,6 +217,7 @@ class GenerationHandler
             // VALIDATION: Verify the post exists and user has permission to edit it
             $post = get_post($post_id);
             if (!$post) {
+                wp_send_json_error(['message' => __('Valid Post ID is required', 'gen-wave')]);
                 return;
             }
 

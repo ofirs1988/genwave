@@ -71,19 +71,20 @@ class AiAccess
     /**
      * Whether the current user may use AI writing on items of this post type.
      *
-     * The widest level means "whoever can edit this kind of item", as before
-     * this setting existed, so it asks for the post type's own edit capability:
-     * a store role that edits products but not posts keeps the box on products.
-     * The caller still checks edit_post on the item itself.
+     * Each level is read through the post type's own capabilities: "everyone
+     * who can edit" is its edit capability, "Authors and above" its publish
+     * capability, "Editors and above" its edit-others capability. A store role
+     * with product capabilities only is then treated like the matching post
+     * role. The caller still checks edit_post on the item itself.
      */
-    public static function userCan(string $postType = 'post'): bool
+    public static function userCan(string $postType): bool
     {
         $capability = self::capability();
-        if ($capability !== 'edit_posts') {
-            return current_user_can($capability);
-        }
         $type = get_post_type_object($postType);
-        return current_user_can($type ? $type->cap->edit_posts : 'edit_posts');
+        if ($capability !== 'manage_options' && $type && isset($type->cap->$capability)) {
+            $capability = $type->cap->$capability;
+        }
+        return current_user_can($capability);
     }
 
     /** Whether the current user is counted against the site's daily limit. */
@@ -120,21 +121,54 @@ class AiAccess
             return self::TAKEN;
         }
         $today = (int) wp_date('Ymd');
-        $factor = self::DAY_FACTOR;
 
-        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- an atomic counter; it is never read through the options cache
-        // The row has to exist for the UPDATE to act on it. option_name is
-        // unique, so parallel first requests cannot add a second row.
-        $wpdb->query($wpdb->prepare(
-            "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, '0', 'no')",
-            self::USAGE_OPTION
-        ));
-        // A value that is not a number would make a strict SQL mode refuse the
-        // arithmetic below for ever: start again from zero.
-        $wpdb->query($wpdb->prepare(
-            "UPDATE {$wpdb->options} SET option_value = '0' WHERE option_name = %s AND option_value NOT REGEXP '^[0-9]+$'",
-            self::USAGE_OPTION
-        ));
+        $changed = self::addOne($today);
+        if ($changed === false || $changed === 0) {
+            // Either the limit is reached, or the row is missing (the site's
+            // first ever) or holds something that is not a number, which a
+            // strict SQL mode refuses to count with. Only then: add the row if
+            // absent (option_name is unique, so parallel first requests cannot
+            // add two), start a bad value again from zero, and try once more.
+            // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the counter is never read through the options cache
+            $added = $wpdb->query($wpdb->prepare(
+                "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, '0', 'no')",
+                self::USAGE_OPTION
+            ));
+            $healed = $wpdb->query($wpdb->prepare(
+                "UPDATE {$wpdb->options} SET option_value = '0' WHERE option_name = %s AND option_value NOT REGEXP '^[0-9]+$'",
+                self::USAGE_OPTION
+            ));
+            // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+            if ($added === false || $healed === false) {
+                return self::UNAVAILABLE;
+            }
+            if ($added > 0 || $healed > 0 || $changed === false) {
+                $changed = self::addOne($today);
+            }
+        }
+        if ($changed === false) {
+            return self::UNAVAILABLE;
+        }
+        if ($changed > 0) {
+            self::$reservedDay = $today;
+            return self::TAKEN;
+        }
+        // The row is there, holds a number, and nothing changed: today's number is used up.
+        return self::LIMIT_REACHED;
+    }
+
+    /**
+     * The one statement that counts: a new day starts at 1, today's count grows
+     * by 1, and nothing changes at the limit.
+     *
+     * @return int|false Rows changed (1 = taken, 0 = at the limit or no row), false on a database error.
+     */
+    private static function addOne(int $today)
+    {
+        global $wpdb;
+
+        $factor = self::DAY_FACTOR;
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one atomic check-and-add
         $changed = $wpdb->query($wpdb->prepare(
             "UPDATE {$wpdb->options}
                 SET option_value = CASE
@@ -153,20 +187,8 @@ class AiAccess
             $factor,
             self::dailyLimit()
         ));
-        if ($changed === false) {
-            return self::UNAVAILABLE;
-        }
-        if ((int) $changed > 0) {
-            self::$reservedDay = $today;
-            return self::TAKEN;
-        }
-        // Nothing changed: the limit is reached, unless the row is not there at all.
-        $exists = $wpdb->get_var($wpdb->prepare(
-            "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name = %s",
-            self::USAGE_OPTION
-        ));
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-        return $exists ? self::LIMIT_REACHED : self::UNAVAILABLE;
+        return $changed === false ? false : (int) $changed;
     }
 
     /**

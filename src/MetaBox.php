@@ -38,11 +38,12 @@ class MetaBox {
         if (self::is_pro_active()) {
             return false;
         }
-        // The box spends the connected account's AI credits: only roles the
-        // administrator allowed see it (Core\AiAccess; by default everyone who can edit posts or products).
+        // Only on posts, and on products when WooCommerce is active.
         if ($post_type !== 'post' && !($post_type === 'product' && class_exists('WooCommerce'))) {
             return false;
         }
+        // The box spends the connected account's AI credits: only roles the
+        // administrator allowed see it (Core\AiAccess; by default everyone who can edit the item).
         return \GenWavePlugin\Core\AiAccess::userCan((string) $post_type);
     }
 
