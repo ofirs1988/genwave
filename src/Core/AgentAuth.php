@@ -198,8 +198,10 @@ class AgentAuth
      */
     public static function watchAgentAuth($response, $args, $url)
     {
-        // Only a request this class signed says something about the site's key.
-        if (is_wp_error($response) || !self::isAgentUrl($url) || empty($args[self::SIGNED_HERE])) {
+        // Only a request that left with a signature this class issued says something about the site's key.
+        $nonce = is_array($args['headers'] ?? null) ? ($args['headers']['X-GW-Nonce'] ?? '') : '';
+        if (is_wp_error($response) || !self::isAgentUrl($url) || !is_string($nonce) || !isset(self::$issued[$nonce])
+            || empty($args['headers']['X-GW-Signature'])) {
             return $response;
         }
         $code = (int) wp_remote_retrieve_response_code($response);
@@ -297,8 +299,8 @@ class AgentAuth
      */
     public const SIGN_ARG = 'genwave_sign';
 
-    /** Set by signOutbound on a request it signed, so watchAgentAuth judges only those. */
-    private const SIGNED_HERE = '_genwave_signed';
+    /** One-time values of the signatures signOutbound issued in this process, so watchAgentAuth judges only those requests. */
+    private static $issued = [];
 
     /** Request arguments marked as this plugin's own: AgentAuth::signed(['timeout' => 20, ...]). */
     public static function signed(array $args = []): array
@@ -311,16 +313,14 @@ class AgentAuth
      * True while a Genwave plugin on this site still relies on the old rule
      * (every request to the agent host is signed) because it does not mark its
      * requests yet. A plugin that marks them adds its name, as it is published
-     * ('genwave-chatbot'), to the `genwave_plugins_marking_requests` filter,
-     * and the name of the folder it is installed in when that is different.
-     * Listed from the start: this plugin, and the Genwave plugins that never
-     * call the agent.
+     * ('genwave-chatbot'), to the `genwave_plugins_marking_requests` filter.
+     * Listed from the start: the Genwave plugins that never call the agent.
      */
     private static function hostSigningNeeded(): bool
     {
         $marking = (array) apply_filters(
             'genwave_plugins_marking_requests',
-            ['gen-wave', 'genwave-elements', 'genwave-transfer']
+            ['genwave-elements', 'genwave-transfer']
         );
         if (defined('GENWAVE_AGENT_VERSION') && !in_array('genwave-agent', $marking, true)) {
             return true;
@@ -328,15 +328,15 @@ class AgentAuth
         if (defined('GENWAVE_CHATBOT_VERSION') && !in_array('genwave-chatbot', $marking, true)) {
             return true;
         }
-        // Any other Genwave plugin, by its folder, which must be listed as it is:
-        // a plugin installed under another folder name lists that name too.
+        // Any other Genwave plugin, known by its main file ("genwave-forms.php"
+        // is 'genwave-forms'), which is the same whatever folder it is installed in.
         $active = (array) get_option('active_plugins', []);
         if (is_multisite()) {
             $active = array_merge($active, array_keys((array) get_site_option('active_sitewide_plugins', [])));
         }
         foreach ($active as $file) {
-            $folder = explode('/', (string) $file, 2)[0];
-            if (strpos($folder, 'genwave-') === 0 && !in_array($folder, $marking, true)) {
+            $name = basename((string) $file, '.php');
+            if (strpos($name, 'genwave-') === 0 && !in_array($name, $marking, true)) {
                 return true;
             }
         }
@@ -352,8 +352,6 @@ class AgentAuth
      */
     public static function signOutbound($args, $url)
     {
-        // Ours to set, never the caller's.
-        unset($args[self::SIGNED_HERE]);
         if (!self::isConnected() || !self::isAgentUrl($url)) {
             return $args;
         }
@@ -387,7 +385,7 @@ class AgentAuth
         $headers = self::signedHeaders($method, $path, $body);
         if (!empty($headers)) {
             $args['headers'] = array_merge(is_array($args['headers'] ?? null) ? $args['headers'] : [], $headers);
-            $args[self::SIGNED_HERE] = true;
+            self::$issued[$headers['X-GW-Nonce']] = true;
         }
         return $args;
     }
