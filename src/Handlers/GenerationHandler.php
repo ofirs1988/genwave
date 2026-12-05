@@ -22,39 +22,72 @@ use Exception;
  */
 class GenerationHandler
 {
+    /** Result fields that hold plain text: a title or a short description, never HTML. */
+    const PLAIN_TEXT_FIELDS = ['title', 'shortDescription', 'short_description', 'excerpt'];
+
+    /**
+     * Clean every string of the agent's results before it goes to the browser.
+     *
+     * The text is model output built from post content that a lower-privileged
+     * author may have written. A description is HTML and goes through
+     * wp_kses_post (no scripts, no event-handler attributes); a title or a short
+     * description is plain text and has its tags removed, so an "&" in it is not
+     * turned into an entity. Anything nested deeper than expected is dropped,
+     * never passed through.
+     *
+     * @param mixed  $value The agent's results (nested arrays of strings and numbers).
+     * @param string $field The array key the value sits under.
+     * @param int    $depth Recursion guard.
+     * @return mixed The same shape with cleaned strings.
+     */
+    private static function clean_generated($value, $field = '', $depth = 0)
+    {
+        if (is_string($value)) {
+            if (in_array($field, self::PLAIN_TEXT_FIELDS, true)) {
+                return $field === 'title' ? sanitize_text_field($value) : sanitize_textarea_field($value);
+            }
+            return wp_kses_post($value);
+        }
+        if (is_array($value)) {
+            if ($depth >= 8) {
+                return [];
+            }
+            foreach ($value as $key => $item) {
+                // A list keeps the name of the field it belongs to.
+                $value[$key] = self::clean_generated($item, is_string($key) ? $key : $field, $depth + 1);
+            }
+            return $value;
+        }
+        return is_scalar($value) || $value === null ? $value : null;
+    }
+
+    /**
+     * A generation that produced nothing: close its row and give the user's
+     * daily generation back.
+     *
+     * @param int|null $request_id Row id in gen_requests, or null when none was written.
+     * @param bool     $reserved   Whether AiAccess::reserve() had succeeded.
+     * @return void
+     */
+    private function fail_request($request_id, $reserved)
+    {
+        $this->close_request($request_id, 'failed');
+        if ($reserved) {
+            AiAccess::release();
+        }
+    }
+
     /**
      * Handle single content generation from metabox (Free plugin)
      *
      * @return void
      */
-    /**
-     * Pass every string of the generated results through wp_kses_post.
-     *
-     * Removes scripts, event-handler attributes and other markup a post may not
-     * hold, whatever the capability of the user who asked for the text.
-     *
-     * @param mixed $value The results list from the agent (nested arrays of strings).
-     * @param int   $depth Recursion guard.
-     * @return mixed The same shape with cleaned strings.
-     */
-    private static function clean_generated($value, $depth = 0)
-    {
-        if (is_string($value)) {
-            return wp_kses_post($value);
-        }
-        if (is_array($value) && $depth < 8) {
-            foreach ($value as $key => $item) {
-                $value[$key] = self::clean_generated($item, $depth + 1);
-            }
-        }
-        return $value;
-    }
-
     public function handle_genwave_generate_single()
     {
         global $wpdb;
         $wp_request_id = null;
         $post_request_id = null;
+        $reserved = false;
 
         try {
             // SECURITY: Verify nonce for CSRF protection
@@ -146,10 +179,12 @@ class GenerationHandler
                 wp_send_json_error(['message' => __('Your role cannot use AI writing on this site. Ask an administrator.', 'gen-wave')]);
                 return;
             }
-            if (!AiAccess::consume()) {
+            // Taken now, in one atomic step, and given back if nothing is generated.
+            if (!AiAccess::reserve()) {
                 wp_send_json_error(['message' => __('You reached today\'s limit for AI writing. Try again tomorrow, or ask an administrator to raise it.', 'gen-wave')]);
                 return;
             }
+            $reserved = true;
 
             // Store current content before generation
             $current_content = '';
@@ -196,6 +231,7 @@ class GenerationHandler
             // Generate validated job_id
             $job_id = $this->generate_validated_job_id();
             if (!$job_id) {
+                $this->fail_request(null, $reserved);
                 wp_send_json_error(['message' => __('Failed to generate job ID. Please try again.', 'gen-wave')]);
                 return;
             }
@@ -219,6 +255,7 @@ class GenerationHandler
                     // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Debug mode only
                     error_log("Genwave: Failed to insert request record: " . $wpdb->last_error);
                 }
+                $this->fail_request(null, $reserved);
                 wp_send_json_error(['message' => __('Failed to create generation request', 'gen-wave')]);
                 return;
             }
@@ -248,7 +285,7 @@ class GenerationHandler
                     // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Debug mode only
                     error_log("Genwave: Failed to insert post request: " . $wpdb->last_error);
                 }
-                $this->close_request($wp_request_id, 'failed');
+                $this->fail_request($wp_request_id, $reserved);
                 wp_send_json_error(['message' => __('Failed to create post request', 'gen-wave')]);
                 return;
             }
@@ -332,7 +369,7 @@ class GenerationHandler
             ]);
 
             if (is_wp_error($agent_response)) {
-                $this->close_request($wp_request_id, 'failed');
+                $this->fail_request($wp_request_id, $reserved);
                 wp_send_json_error([
                     /* translators: %s: error message */
                     'message' => sprintf(__('Error generating content: %s', 'gen-wave'), sanitize_text_field($agent_response->get_error_message())),
@@ -347,27 +384,37 @@ class GenerationHandler
                 // FastAPI puts errors under `detail`; our handler uses {error,message}.
                 // The text comes from a remote service (and may carry a provider's
                 // error), so it reaches the browser as plain text only.
-                $msg = is_array($result) ? ($result['detail']['message'] ?? ($result['message'] ?? '')) : '';
+                $msg = '';
+                if (is_array($result)) {
+                    $detail = $result['detail'] ?? null;
+                    if (is_array($detail) && isset($detail['message'])) {
+                        $msg = $detail['message'];
+                    } elseif (is_string($detail)) {
+                        // FastAPI's own errors are {"detail": "..."}, e.g. a refused signature.
+                        $msg = $detail;
+                    } elseif (isset($result['message'])) {
+                        $msg = $result['message'];
+                    }
+                }
                 $msg = is_scalar($msg) ? sanitize_text_field((string) $msg) : '';
                 if ($msg === '') {
                     $msg = __('Generation failed', 'gen-wave');
                 }
-                $this->close_request($wp_request_id, 'failed');
+                $this->fail_request($wp_request_id, $reserved);
                 wp_send_json_error(['message' => $msg]);
                 return;
             }
 
-            // The generated text is model output built from post content that a
-            // lower-privileged author may have written. Clean it here, once, so every
-            // screen that shows it or puts it in an editor gets safe HTML.
-            if (isset($result['results']['results']) && is_array($result['results']['results'])) {
-                $result['results']['results'] = self::clean_generated($result['results']['results']);
+            // Clean the whole results part here, once, whatever its shape, so every
+            // screen that shows it or puts it in an editor gets safe text.
+            if (isset($result['results'])) {
+                $result['results'] = self::clean_generated($result['results']);
             }
 
             // Sync the balance everywhere: the shared option the agent uses + the
             // anchor's own copy, so admin bar / dashboard / account all agree.
-            $new_balance = $result['results']['token_usage']['credits_balance'] ?? null;
-            if ($new_balance !== null) {
+            $new_balance = is_array($result['results'] ?? null) ? ($result['results']['token_usage']['credits_balance'] ?? null) : null;
+            if ($new_balance !== null && is_numeric($new_balance)) {
                 update_option('aiaw_credits', (float) $new_balance);
                 Config::set('credits', (float) $new_balance);
             }
@@ -381,17 +428,18 @@ class GenerationHandler
                 'post_request_id' => $post_request_id
             ]);
 
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
+            // Throwable, not Exception: a TypeError on an unexpected answer must
+            // also close the row and give the user's generation back.
             if (defined('WP_DEBUG') && WP_DEBUG) {
                 // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Debug mode only
                 error_log('Genwave Generate Single: Exception: ' . $e->getMessage());
                 // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Debug mode only
                 error_log('Genwave Generate Single: Stack trace: ' . $e->getTraceAsString());
             }
-            $this->close_request($wp_request_id, 'failed');
+            $this->fail_request($wp_request_id, $reserved);
             wp_send_json_error([
-                /* translators: %s: error message from the exception */
-                'message' => sprintf(__('Error generating content: %s', 'gen-wave'), $e->getMessage())
+                'message' => __('Generation failed', 'gen-wave'),
             ]);
         }
     }

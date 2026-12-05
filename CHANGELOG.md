@@ -11,15 +11,20 @@ changelog for WordPress.org lives in `readme.txt` and is written at release time
 Hardening from a source review of 1.3.3. The customer changelog describes these
 generically.
 
-- **Generated text is cleaned on the server.** `GenerationHandler` passes every
-  string of the agent's results through `wp_kses_post` before it returns them,
-  so the AI writing page and the AI box in the editor receive safe HTML
-  whichever user asked for it.
+- **Generated text is cleaned on the server.** `GenerationHandler` cleans the
+  whole results part of the agent's answer before it returns it: a description
+  goes through `wp_kses_post`, a title or short description is plain text
+  (tags removed), and anything nested deeper than expected is dropped. The AI
+  writing page and the AI box in the editor receive safe text whichever user
+  asked for it.
 - **Error text from the agent is plain text.** The message is passed through
   `sanitize_text_field` in PHP, and `metabox.js` escapes it in the status line.
-- **Admin REST routes check the REST nonce themselves.** `check_admin_permission`
-  verifies `X-WP-Nonce` / `_wpnonce` for `responses`, `response-data` and
-  `converting-products` instead of relying on WordPress's cookie step having run.
+- **The REST nonce is checked when another plugin's denial is cleared.**
+  `allow_own_routes_through()` now does core's cookie step itself for a
+  cookie-authenticated request (no nonce: continue logged out; wrong nonce:
+  `rest_cookie_invalid_nonce`), and `check_admin_permission` requires a valid
+  nonce for a cookie request too. Requests authenticated another way, such as
+  an application password, are not affected.
 - **Balance refresh is for administrators.** `genwave_refresh_credits` (and the
   old `genwave_refresh_tokens` name) now require `manage_options`.
 - **Product list needs a product capability.** `genwave_get_all_products`
@@ -38,7 +43,10 @@ generically.
   `genwave_ai_capability`, default `edit_others_posts`, so Editors and above)
   and a number of generations per user per day (`genwave_ai_daily_limit`,
   default 50, 0 = no limit; administrators are not limited; counted in user
-  meta `genwave_ai_usage_<blog id>`). `genwave_generate_single` enforces both,
+  meta `genwave_ai_usage_<blog id>_count` / `_day`, taken in one atomic UPDATE
+  before the paid call and given back when nothing is generated).
+  `genwave_generate_single` enforces both, the edit-screen scripts and nonces
+  are not loaded for a role below the choice,
   the AI box is not registered for a role below the choice, and the Account
   screen has a "Who can use AI writing" card (`genwave_save_ai_access`).
   **Behaviour change:** Authors and Contributors no longer see the AI box
@@ -48,7 +56,9 @@ generically.
   placeholder, and "Try the saved key again" reconnects with the stored key.
 - **Job ids are random 15-digit numbers,** not the clock plus 0-9999, and a
   generation request row is closed (`completed` / `failed`) when the request
-  ends instead of staying `pending`.
+  ends instead of staying `pending` (also on a PHP `Error`, not only an
+  `Exception`). A FastAPI error whose `detail` is a string now reaches the
+  user, and an unexpected failure shows a fixed message, not the exception text.
 
 ### Changed
 

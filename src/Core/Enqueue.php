@@ -69,6 +69,12 @@ class Enqueue {
             return;
         }
 
+        // A role that may not use AI writing gets no AI box (MetaBox), so it needs
+        // none of its scripts, styles or nonces either.
+        if (!AiAccess::userCan()) {
+            return;
+        }
+
         // No Bootstrap or Font Awesome here: the AI box uses WordPress's own
         // classes and its own genwave-* styles, and a global Bootstrap restyled
         // the block and classic editors around it.

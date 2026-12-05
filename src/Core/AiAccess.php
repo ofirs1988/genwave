@@ -58,34 +58,82 @@ class AiAccess
         return current_user_can(self::capability());
     }
 
-    /**
-     * Count one generation for the current user.
-     *
-     * @return bool False when today's limit is already used up (nothing is counted then).
-     */
-    public static function consume(): bool
+    /** Whether the current user is counted against the daily limit. */
+    private static function isCounted(): bool
     {
-        if (current_user_can('manage_options')) {
-            return true;
-        }
-        $limit = self::dailyLimit();
-        if ($limit === 0) {
+        return !current_user_can('manage_options') && self::dailyLimit() > 0;
+    }
+
+    /** User meta keys of the counter. Per site: user meta is shared across a multisite network. */
+    public static function metaKeys(): array
+    {
+        $base = 'genwave_ai_usage_' . get_current_blog_id();
+        return ['day' => $base . '_day', 'count' => $base . '_count'];
+    }
+
+    /**
+     * Take one of today's generations for the current user, before the paid call.
+     *
+     * The count goes up in one UPDATE that also checks the limit, so requests sent
+     * at the same moment cannot all pass on the same reading. Give it back with
+     * release() when the generation fails.
+     *
+     * @return bool False when today's limit is already used up (nothing is taken then).
+     */
+    public static function reserve(): bool
+    {
+        global $wpdb;
+
+        if (!self::isCounted()) {
             return true;
         }
         $userId = get_current_user_id();
         if (!$userId) {
             return false;
         }
-        // Per site: user meta is shared across a multisite network.
-        $key = 'genwave_ai_usage_' . get_current_blog_id();
+        $keys = self::metaKeys();
         $today = wp_date('Y-m-d');
-        $saved = get_user_meta($userId, $key, true);
-        $count = (is_array($saved) && ($saved['day'] ?? '') === $today) ? (int) ($saved['count'] ?? 0) : 0;
-        if ($count >= $limit) {
-            return false;
+
+        // A new day (or a first use) starts the count at zero.
+        if (get_user_meta($userId, $keys['day'], true) !== $today) {
+            update_user_meta($userId, $keys['day'], $today);
+            update_user_meta($userId, $keys['count'], 0);
+        } elseif (get_user_meta($userId, $keys['count'], true) === '') {
+            update_user_meta($userId, $keys['count'], 0);
         }
-        update_user_meta($userId, $key, ['day' => $today, 'count' => $count + 1]);
-        return true;
+
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one atomic check-and-add; the meta cache is cleared below
+        $taken = $wpdb->query($wpdb->prepare(
+            "UPDATE {$wpdb->usermeta} SET meta_value = meta_value + 1 WHERE user_id = %d AND meta_key = %s AND CAST(meta_value AS UNSIGNED) < %d",
+            $userId,
+            $keys['count'],
+            self::dailyLimit()
+        ));
+        wp_cache_delete($userId, 'user_meta');
+
+        return (int) $taken > 0;
+    }
+
+    /** Give back a generation taken with reserve() when nothing was generated. */
+    public static function release(): void
+    {
+        global $wpdb;
+
+        if (!self::isCounted()) {
+            return;
+        }
+        $userId = get_current_user_id();
+        if (!$userId) {
+            return;
+        }
+        $keys = self::metaKeys();
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- atomic decrement; the meta cache is cleared below
+        $wpdb->query($wpdb->prepare(
+            "UPDATE {$wpdb->usermeta} SET meta_value = meta_value - 1 WHERE user_id = %d AND meta_key = %s AND CAST(meta_value AS UNSIGNED) > 0",
+            $userId,
+            $keys['count']
+        ));
+        wp_cache_delete($userId, 'user_meta');
     }
 
     /** What the settings card needs. */

@@ -84,7 +84,11 @@ class AjaxManager
     /** Save the AI writing role and daily limit chosen on the Account screen. */
     public function handle_save_ai_access()
     {
-        check_ajax_referer('genwave_ai_access_nonce', 'security');
+        // wp_verify_nonce, not check_ajax_referer: the screen expects JSON, and a
+        // stale nonce would otherwise answer a bare -1.
+        if (!isset($_POST['security']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['security'])), 'genwave_ai_access_nonce')) {
+            wp_send_json_error(['message' => __('Security verification failed. Please refresh the page and try again.', 'gen-wave')]);
+        }
 
         if (!current_user_can('manage_options')) {
             wp_send_json_error(['message' => __('Insufficient permissions', 'gen-wave')]);

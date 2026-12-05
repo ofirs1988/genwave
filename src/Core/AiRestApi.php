@@ -72,7 +72,50 @@ class AiRestApi extends WP_REST_Controller
             return $result;
         }
 
-        return $this->is_own_route($this->current_rest_route()) ? true : $result;
+        if (!$this->is_own_route($this->current_rest_route())) {
+            return $result;
+        }
+
+        // The denial came from another plugin. When it answered before core's
+        // cookie step (priority 100), that step returned early: it neither
+        // checked the REST nonce nor dropped the cookie user. Clearing the denial
+        // would then serve a cookie-only request as the logged-in user, so the
+        // cookie step is done here, the way core does it.
+        if ($this->is_cookie_request()) {
+            $nonce = $this->request_nonce();
+            if ($nonce === '') {
+                // No nonce: go on as a logged-out visitor (public routes still work).
+                wp_set_current_user(0);
+                return true;
+            }
+            if (!wp_verify_nonce($nonce, 'wp_rest')) {
+                return new WP_Error('rest_cookie_invalid_nonce', __('Cookie check failed', 'gen-wave'), ['status' => 403]);
+            }
+        }
+
+        return true;
+    }
+
+    /** The current user comes from the WordPress login cookie (not an application password or a signature). */
+    private function is_cookie_request(): bool
+    {
+        // Core sets this to true only for a valid login cookie (rest_cookie_collect_status);
+        // for a bad cookie it holds the reason as a string.
+        return isset($GLOBALS['wp_rest_auth_cookie']) && $GLOBALS['wp_rest_auth_cookie'] === true && is_user_logged_in();
+    }
+
+    /** The REST nonce sent with the request (header or _wpnonce), or ''. */
+    private function request_nonce(): string
+    {
+        if (isset($_SERVER['HTTP_X_WP_NONCE'])) {
+            return sanitize_text_field(wp_unslash($_SERVER['HTTP_X_WP_NONCE']));
+        }
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- this IS the nonce being read for verification
+        if (isset($_REQUEST['_wpnonce']) && is_string($_REQUEST['_wpnonce'])) {
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            return sanitize_text_field(wp_unslash($_REQUEST['_wpnonce']));
+        }
+        return '';
     }
 
     /** The REST route WordPress is serving (e.g. "/gen-wave/v1/verify-domain"), or ''. */
@@ -104,18 +147,18 @@ class AiRestApi extends WP_REST_Controller
     {
         // Check if user is logged in and is admin
         if (is_user_logged_in() && current_user_can('manage_options')) {
-            // The login cookie alone is not enough. WordPress checks the REST nonce
-            // in its cookie step, but that step is skipped when another plugin has
-            // already answered rest_authentication_errors, and allow_own_routes_through()
-            // then clears that answer. So the nonce is verified here, for every request.
-            $nonce = $request->get_header('x_wp_nonce');
-            if (!$nonce) {
-                $nonce = $request->get_param('_wpnonce');
+            // A login cookie alone is never enough for these routes: the REST nonce
+            // must be valid too. allow_own_routes_through() already enforces that
+            // when it clears another plugin's denial; this is the same rule at the
+            // route, so it holds whatever the filter chain did. Requests signed in
+            // another way (an application password) carry no cookie and pass.
+            if ($this->is_cookie_request()) {
+                $nonce = $this->request_nonce();
+                if ($nonce === '' || !wp_verify_nonce($nonce, 'wp_rest')) {
+                    return new WP_Error('rest_cookie_invalid_nonce', __('Cookie check failed', 'gen-wave'), ['status' => 403]);
+                }
             }
-            if (is_string($nonce) && $nonce !== '' && wp_verify_nonce($nonce, 'wp_rest')) {
-                return true;
-            }
-            return new WP_Error('rest_cookie_invalid_nonce', __('Cookie check failed', 'gen-wave'), ['status' => 403]);
+            return true;
         }
 
         if (defined('WP_DEBUG') && WP_DEBUG) {
