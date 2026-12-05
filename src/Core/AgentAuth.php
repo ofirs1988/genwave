@@ -49,23 +49,31 @@ class AgentAuth
         return $nonce;
     }
 
-    /** Close the window opened with this value. True when it was still open. */
-    public static function closeChallenge(string $nonce): bool
+    /** Clean up the window opened with this value, used or not. */
+    public static function closeChallenge(string $nonce): void
     {
-        if (!preg_match('/^[0-9a-f]{32}$/D', $nonce)) {
-            return false;
+        if (self::isChallengeValue($nonce)) {
+            delete_transient(self::CHALLENGE_WINDOW . $nonce);
         }
-        return (bool) delete_transient(self::CHALLENGE_WINDOW . $nonce);
     }
 
     /**
      * Whether a challenge carrying this one-time value is one this site asked
-     * for. Closing the window is the test: of two challenges that arrive
-     * together with the same value, only one finds it open.
+     * for. The window must be read as open (which also checks its five minutes)
+     * and then removed by this very call: of two challenges that arrive
+     * together with the same value, only one removes it.
      */
     public static function acceptChallenge(string $nonce): bool
     {
-        return self::closeChallenge($nonce);
+        if (!self::isChallengeValue($nonce) || get_transient(self::CHALLENGE_WINDOW . $nonce) === false) {
+            return false;
+        }
+        return delete_transient(self::CHALLENGE_WINDOW . $nonce) === true;
+    }
+
+    private static function isChallengeValue(string $nonce): bool
+    {
+        return (bool) preg_match('/^[0-9a-f]{32}$/D', $nonce);
     }
     /** True once the site has completed the signed connect. */
     public static function isConnected(): bool

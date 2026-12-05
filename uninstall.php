@@ -53,6 +53,13 @@ function genwave_uninstall_site() {
     delete_metadata('user', 0, 'genwave_ai_usage_' . get_current_blog_id() . '_day', '', true);
     delete_metadata('user', 0, 'genwave_ai_usage_' . get_current_blog_id() . '_count', '', true);
     delete_transient('genwave_challenge_open');
+    // One per connect request since 1.3.7 (genwave_challenge_<value>); any left by a request that died.
+    // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- uninstall cleanup by prefix
+    $wpdb->query(
+        "DELETE FROM {$wpdb->options}
+          WHERE option_name LIKE '\_transient\_genwave\_challenge\_%'
+             OR option_name LIKE '\_transient\_timeout\_genwave\_challenge\_%'"
+    );
     delete_transient('genwave_activation_redirect');
     delete_transient('genwave_plugin_marketplace_list');
 
