@@ -1,15 +1,15 @@
 # Changelog
 
-Developer-facing changelog for the GenWave (free / anchor) plugin. The customer
+Developer-facing changelog for the Genwave (free / anchor) plugin. The customer
 changelog for WordPress.org lives in `readme.txt` and is written at release time
 (security items are described there generically, not by vulnerability).
 
-## 1.3.4 (unreleased)
+## 1.3.6 (unreleased)
 
 ### Security
 
-Hardening from a source review of 1.3.3. The customer changelog describes these
-generically.
+Hardening from a source review (done on 1.3.3; none of it was changed by 1.3.4
+or 1.3.5). The customer changelog describes these generically.
 
 - **Generated text is cleaned on the server.** `GenerationHandler` cleans the
   whole results part of the agent's answer before it returns it: a description
@@ -75,6 +75,29 @@ generically.
   options and the per-user usage counter.
 - `languages/gen-wave.pot` and the Hebrew screen translations carry the new
   strings; the bundle is rebuilt (`dist/bundle.acc550f6.js`).
+## 1.3.4, 1.3.5 - 2026-11-02
+
+### Changed
+
+- New logo on the WordPress.org page: banners, icons and the Agent's header
+  in screenshot 5. The launch video sits in the readme's Description.
+- The wp-admin menu shows the Genwave wave instead of the gear.
+- Brand name check: every string a person reads already says "Genwave". The
+  last "GenWave" left was the intro line of this changelog. Code names
+  (`GenWavePlugin\` namespace, `GENWAVE_*` constants) stay as they are.
+
+### Fixed
+
+- **Multisite: the second site got no `gen_requests_posts` table.** The table's
+  foreign key had a fixed name (`fk_gen_request_id`), and MySQL wants a
+  constraint name unique in the whole database, so from the second site of a
+  Multisite (or a second install on the same database) `CREATE TABLE` failed
+  with "Duplicate foreign key constraint name". The install then ran again on
+  every page load, since the tables never all existed. The name now carries
+  the table prefix; a site already hit creates the table on its next load.
+- Six queries read `wp_gen_requests_posts` by its literal name, so any site
+  whose prefix is not `wp_` (every Multisite sub-site) read the wrong table or
+  none. They use `$wpdb->prefix` now.
 
 ## 1.3.3 - 2026-10-27
 

@@ -4,7 +4,7 @@ Tags: ai, ai-agent, ai-writing, content-generation, woocommerce
 Requires at least: 5.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.3.3
+Stable tag: 1.3.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -15,6 +15,8 @@ Connect your site to Genwave, write post and product text with AI, and add Genwa
 Genwave helps you run the WordPress site you already have by describing what you need in plain words. You keep your admin, your theme, your plugins and your checkout. There is nothing to move.
 
 This plugin is the starting point. It connects your site to your Genwave account and adds an AI writing screen for posts and products. Genwave Agent, the chat where you ask for changes to your site, is a separate plugin that you add yourself (see below).
+
+https://www.youtube.com/watch?v=eb_tTcoxoKY
 
 [Visit Genwave](https://genwave.ai/) · [Create a free account](https://app.genwave.ai/register)
 
@@ -136,6 +138,12 @@ Yes. Each site in the network connects to Genwave on its own.
 5. Genwave Agent, a separate plugin you add from your Genwave account, answering a question about the store
 
 == Changelog ==
+
+= 1.3.5 =
+* Fixed for WordPress Multisite: every site in the network now gets all of the plugin tables, and sites whose table prefix is not wp_ read the right table.
+
+= 1.3.4 =
+* New Genwave logo and icon. The launch video on the plugin page. The Genwave wave in the admin menu.
 
 = 1.3.3 =
 * Cleaner editing screens, a proper uninstall, translatable screens, and a clearer connection status.
