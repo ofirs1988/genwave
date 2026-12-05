@@ -18,7 +18,7 @@ changelog for WordPress.org lives in `readme.txt` and is written at release time
   any active `genwave-*` plugin, whose folder name is not in the
   `genwave_plugins_marking_requests` filter. A plugin that marks adds itself
   there.
-## 1.3.7 (unreleased)
+## 1.3.7 - 2026-12-06
 
 ### Security
 
