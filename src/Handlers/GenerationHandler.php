@@ -239,7 +239,7 @@ class GenerationHandler
 
             // Every generation is charged to the connected account: the role the
             // administrator chose, and the user's daily number, decide who may spend.
-            if (!AiAccess::userCan()) {
+            if (!AiAccess::userCan($post->post_type)) {
                 wp_send_json_error(['message' => __('Your role cannot use AI writing on this site. Ask an administrator.', 'gen-wave')]);
                 return;
             }

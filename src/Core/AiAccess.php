@@ -69,16 +69,22 @@ class AiAccess
     }
 
     /** Whether the current user may use AI writing at all. */
-    public static function userCan(): bool
+    /**
+     * Whether the current user may use AI writing on items of this post type.
+     *
+     * The widest level means "whoever can edit this kind of item", as before
+     * this setting existed, so it asks for the post type's own edit capability:
+     * a store role that edits products but not posts keeps the box on products.
+     * The caller still checks edit_post on the item itself.
+     */
+    public static function userCan(string $postType = 'post'): bool
     {
         $capability = self::capability();
-        if (current_user_can($capability)) {
-            return true;
+        if ($capability !== 'edit_posts') {
+            return current_user_can($capability);
         }
-        // The widest level is "whoever can edit the item", as before this setting
-        // existed: a store role that edits products but not posts keeps the box.
-        // The caller still checks edit_post on the item itself.
-        return $capability === 'edit_posts' && current_user_can('edit_products');
+        $type = get_post_type_object($postType);
+        return current_user_can($type ? $type->cap->edit_posts : 'edit_posts');
     }
 
     /** Whether the current user is counted against the daily limit. */

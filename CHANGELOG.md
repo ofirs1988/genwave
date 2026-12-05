@@ -48,8 +48,9 @@ or 1.3.5). The customer changelog describes these generically.
 
 - **AI writing has an owner-set role and a daily limit.** New `Core\AiAccess`:
   the administrator chooses the lowest role that may generate (options
-  `genwave_ai_capability`, default `edit_posts`, which also lets in a role
-  that can edit products only, so everyone who could use it before)
+  `genwave_ai_capability`, default `edit_posts`, which at this widest level
+  means the edit capability of the item's own post type, so a role that can
+  edit products only keeps the box on products, as before)
   and a number of generations per user per day (`genwave_ai_daily_limit`,
   default 50, 0 = no limit; administrators are not limited; counted in user
   meta `genwave_ai_usage_<blog id>` as one number, the day times 100000 plus

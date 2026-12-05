@@ -40,29 +40,27 @@ class MetaBox {
         }
         // The box spends the connected account's AI credits: only roles the
         // administrator allowed see it (Core\AiAccess; by default everyone who can edit posts or products).
-        if (!\GenWavePlugin\Core\AiAccess::userCan()) {
+        if ($post_type !== 'post' && !($post_type === 'product' && class_exists('WooCommerce'))) {
             return false;
         }
-        return $post_type === 'post' || ($post_type === 'product' && class_exists('WooCommerce'));
+        return \GenWavePlugin\Core\AiAccess::userCan((string) $post_type);
     }
 
     /**
      * Register meta boxes for posts and products
      */
     public function register_meta_boxes() {
-        if (!self::should_show('post')) {
-            return;
+        // Each type is decided on its own: a role may edit products and not posts.
+        if (self::should_show('post')) {
+            add_meta_box(
+                'genwave_generate_box',
+                __('Genwave - AI Generate', 'gen-wave'),
+                [$this, 'render_meta_box'],
+                'post',
+                'side',
+                'high'
+            );
         }
-
-        // Add metabox for posts
-        add_meta_box(
-            'genwave_generate_box',
-            __('Genwave - AI Generate', 'gen-wave'),
-            [$this, 'render_meta_box'],
-            'post',
-            'side',
-            'high'
-        );
 
         // Add metabox for WooCommerce products if WooCommerce is active
         if (self::should_show('product')) {
@@ -107,10 +105,10 @@ class MetaBox {
                 <div style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%); padding: 30px 20px; border-radius: 10px; border: 2px solid #e2e8f0;">
                     <div style="font-size: 48px; margin-bottom: 15px;">🔒</div>
                     <h3 style="margin: 0 0 10px 0; color: #2d3748; font-size: 16px;"><?php esc_html_e('Connection Required', 'gen-wave'); ?></h3>
+                    <?php if (current_user_can('manage_options')) : ?>
                     <p style="margin: 0 0 20px 0; color: #4a5568; font-size: 13px; line-height: 1.6;">
                         <?php esc_html_e('Please connect your Genwave account to start using AI features.', 'gen-wave'); ?>
                     </p>
-                    <?php if (current_user_can('manage_options')) : ?>
                     <a href="<?php echo esc_url(admin_url('admin.php?page=gen-wave-plugin-settings')); ?>"
                        class="button button-primary"
                        style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border: none; padding: 10px 24px; text-decoration: none; border-radius: 6px; font-weight: 600; box-shadow: 0 2px 8px rgba(102, 126, 234, 0.3);">
@@ -118,7 +116,7 @@ class MetaBox {
                         <?php esc_html_e('Connect Account', 'gen-wave'); ?>
                     </a>
                     <?php else : ?>
-                    <p style="margin: 0; color: #4a5568; font-size: 13px; font-weight: 600;">
+                    <p style="margin: 0; color: #4a5568; font-size: 13px; line-height: 1.6;">
                         <?php esc_html_e('Only an administrator can connect this site to Genwave.', 'gen-wave'); ?>
                     </p>
                     <?php endif; ?>

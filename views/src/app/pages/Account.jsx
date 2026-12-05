@@ -186,7 +186,7 @@ function AiAccessCard({ d }) {
         { value: 'manage_options', label: __("Administrators only", 'gen-wave') },
         { value: 'edit_others_posts', label: __("Editors and above", 'gen-wave') },
         { value: 'publish_posts', label: __("Authors and above", 'gen-wave') },
-        { value: 'edit_posts', label: __("Everyone who can edit posts", 'gen-wave') },
+        { value: 'edit_posts', label: __("Everyone who can edit the post or product", 'gen-wave') },
     ];
 
     const save = async () => {
@@ -195,7 +195,9 @@ function AiAccessCard({ d }) {
         const r = await ajax('genwave_save_ai_access', { security: d.nonces?.aiAccess, capability, daily_limit: limit });
         setBusy(false);
         // Show what was really saved (5.5 is stored as 5).
+        // and keep the page data in step, since the card remounts from it.
         if (r?.success && r.data?.capability) {
+            d.aiAccess = r.data;
             setCapability(r.data.capability);
             setLimit(String(r.data.dailyLimit));
         }
@@ -210,7 +212,7 @@ function AiAccessCard({ d }) {
         <Card title={__("Who can use AI writing", 'gen-wave')} hint={__("Each use is charged to this site's Genwave account.", 'gen-wave')}>
             <label className="gw-field">
                 <span className="gw-field__label">{__("Roles", 'gen-wave')}</span>
-                <select className="gw-input" value={capability} onChange={(e) => setCapability(e.target.value)}>
+                <select className="gw-input" value={capability} disabled={busy} onChange={(e) => setCapability(e.target.value)}>
                     {roles.map((r) => (
                         <option key={r.value} value={r.value}>{r.label}</option>
                     ))}
@@ -225,6 +227,7 @@ function AiAccessCard({ d }) {
                     max="10000"
                     dir="ltr"
                     value={limit}
+                    disabled={busy}
                     onChange={(e) => setLimit(e.target.value)}
                 />
                 <span className="gw-field__hint">{__("How many times a user can ask for AI writing in a day. 0 means no limit. Administrators are not limited.", 'gen-wave')}</span>
