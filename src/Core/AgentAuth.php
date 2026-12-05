@@ -68,7 +68,8 @@ class AgentAuth
         if (!self::isChallengeValue($nonce) || get_transient(self::CHALLENGE_WINDOW . $nonce) === false) {
             return false;
         }
-        return delete_transient(self::CHALLENGE_WINDOW . $nonce) === true;
+        // Truthy, not === true: some object caches answer a delete with 1.
+        return (bool) delete_transient(self::CHALLENGE_WINDOW . $nonce);
     }
 
     private static function isChallengeValue(string $nonce): bool
