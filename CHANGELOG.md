@@ -33,9 +33,30 @@ generically.
   branch, and creates the release tag on the commit that was published. The
   WordPress.org secrets belong in that environment, not in repository secrets.
 
+- **AI writing has an owner-set role and a daily limit.** New `Core\AiAccess`:
+  the administrator chooses the lowest role that may generate (options
+  `genwave_ai_capability`, default `edit_others_posts`, so Editors and above)
+  and a number of generations per user per day (`genwave_ai_daily_limit`,
+  default 50, 0 = no limit; administrators are not limited; counted in user
+  meta `genwave_ai_usage_<blog id>`). `genwave_generate_single` enforces both,
+  the AI box is not registered for a role below the choice, and the Account
+  screen has a "Who can use AI writing" card (`genwave_save_ai_access`).
+  **Behaviour change:** Authors and Contributors no longer see the AI box
+  unless the administrator widens the role.
+- **The full license key never reaches the browser.** `AdminApp::data()` sends
+  only the masked key; the key field on the Account screen shows it as a
+  placeholder, and "Try the saved key again" reconnects with the stored key.
+- **Job ids are random 15-digit numbers,** not the clock plus 0-9999, and a
+  generation request row is closed (`completed` / `failed`) when the request
+  ends instead of staying `pending`.
+
 ### Changed
 
 - `.gitignore` ignores the internal notes `CLAUDE.md` and `GENWAVE.md`.
+- `uninstall.php` also removes `genwave_auth_rejected`, the two AI writing
+  options and the per-user usage counter.
+- `languages/gen-wave.pot` and the Hebrew screen translations carry the new
+  strings; the bundle is rebuilt (`dist/bundle.acc550f6.js`).
 
 ## 1.3.3 - 2026-10-27
 

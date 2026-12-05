@@ -27,6 +27,12 @@ class MetaBox {
      * Register meta boxes for posts and products
      */
     public function register_meta_boxes() {
+        // The box spends the connected account's AI credits: only roles the
+        // administrator allowed see it (Core\AiAccess; Editors and above by default).
+        if (!\GenWavePlugin\Core\AiAccess::userCan()) {
+            return;
+        }
+
         // Add metabox for posts
         add_meta_box(
             'genwave_generate_box',

@@ -6,6 +6,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+use GenWavePlugin\Core\AiAccess;
 use GenWavePlugin\Core\ApiManager;
 use GenWavePlugin\Core\Config;
 use Exception;
@@ -139,6 +140,17 @@ class GenerationHandler
                 return;
             }
 
+            // Every generation is charged to the connected account: the role the
+            // administrator chose, and the user's daily number, decide who may spend.
+            if (!AiAccess::userCan()) {
+                wp_send_json_error(['message' => __('Your role cannot use AI writing on this site. Ask an administrator.', 'gen-wave')]);
+                return;
+            }
+            if (!AiAccess::consume()) {
+                wp_send_json_error(['message' => __('You reached today\'s limit for AI writing. Try again tomorrow, or ask an administrator to raise it.', 'gen-wave')]);
+                return;
+            }
+
             // Store current content before generation
             $current_content = '';
             if ($generation_method === 'title') {
@@ -236,6 +248,7 @@ class GenerationHandler
                     // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Debug mode only
                     error_log("Genwave: Failed to insert post request: " . $wpdb->last_error);
                 }
+                $this->close_request($wp_request_id, 'failed');
                 wp_send_json_error(['message' => __('Failed to create post request', 'gen-wave')]);
                 return;
             }
@@ -319,6 +332,7 @@ class GenerationHandler
             ]);
 
             if (is_wp_error($agent_response)) {
+                $this->close_request($wp_request_id, 'failed');
                 wp_send_json_error([
                     /* translators: %s: error message */
                     'message' => sprintf(__('Error generating content: %s', 'gen-wave'), sanitize_text_field($agent_response->get_error_message())),
@@ -338,6 +352,7 @@ class GenerationHandler
                 if ($msg === '') {
                     $msg = __('Generation failed', 'gen-wave');
                 }
+                $this->close_request($wp_request_id, 'failed');
                 wp_send_json_error(['message' => $msg]);
                 return;
             }
@@ -357,6 +372,8 @@ class GenerationHandler
                 Config::set('credits', (float) $new_balance);
             }
 
+            $this->close_request($wp_request_id, 'completed');
+
             // Return success with results (shape unchanged for the React UI).
             wp_send_json_success([
                 'data' => $result,
@@ -371,6 +388,7 @@ class GenerationHandler
                 // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Debug mode only
                 error_log('Genwave Generate Single: Stack trace: ' . $e->getTraceAsString());
             }
+            $this->close_request($wp_request_id, 'failed');
             wp_send_json_error([
                 /* translators: %s: error message from the exception */
                 'message' => sprintf(__('Error generating content: %s', 'gen-wave'), $e->getMessage())
@@ -467,6 +485,33 @@ class GenerationHandler
     }
 
     /**
+     * Record how a generation request ended.
+     *
+     * The row is written as "pending" before the call to the agent; without this
+     * it stayed pending for ever, whatever happened.
+     *
+     * @param int|null $request_id Row id in gen_requests (null when no row was written).
+     * @param string   $status     'completed' or 'failed'.
+     * @return void
+     */
+    private function close_request($request_id, $status)
+    {
+        global $wpdb;
+
+        if (!$request_id) {
+            return;
+        }
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table update for plugin data
+        $wpdb->update(
+            $wpdb->prefix . 'gen_requests',
+            ['status' => $status === 'completed' ? 'completed' : 'failed'],
+            ['id' => (int) $request_id],
+            ['%s'],
+            ['%d']
+        );
+    }
+
+    /**
      * Generate validated job_id (like Pro plugin)
      * Returns numeric job_id or false on failure
      *
@@ -479,10 +524,11 @@ class GenerationHandler
 
         for ($attempt = 1; $attempt <= $max_attempts; $attempt++) {
             try {
-                // Generate job ID (9 digits)
-                $time = time() % 1000000000;
-                $random_number = random_int(0, 9999);
-                $job_id = str_pad($time + $random_number, 9, '0', STR_PAD_LEFT);
+                // A random 15-digit number (fits the BIGINT column and a JavaScript
+                // number). The old id was the clock plus 0-9999: only 10,000 ids
+                // existed at any moment, so rows left behind by one user could use
+                // them all up and block generation for everyone else.
+                $job_id = random_int(100000, 999999) . str_pad((string) random_int(0, 999999999), 9, '0', STR_PAD_LEFT);
 
                 // Check for collision
                 // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table query for plugin data

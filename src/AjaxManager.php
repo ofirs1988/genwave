@@ -74,9 +74,30 @@ class AjaxManager
         add_action('wp_ajax_genwave_generate_single', [$this->generationHandler, 'handle_genwave_generate_single']);
         add_action('wp_ajax_genwave_mark_converted', [$this->generationHandler, 'handle_mark_converted']);
         add_action('wp_ajax_genwave_apply_content', [$this, 'handle_apply_content']);
+        // Who may use AI writing and how much a day (Core\AiAccess), administrators only.
+        add_action('wp_ajax_genwave_save_ai_access', [$this, 'handle_save_ai_access']);
 
         $this->token = Config::get('token');
         $this->uidd = Config::get('uidd');
+    }
+
+    /** Save the AI writing role and daily limit chosen on the Account screen. */
+    public function handle_save_ai_access()
+    {
+        check_ajax_referer('genwave_ai_access_nonce', 'security');
+
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(['message' => __('Insufficient permissions', 'gen-wave')]);
+        }
+
+        $capability = isset($_POST['capability']) ? sanitize_key(wp_unslash($_POST['capability'])) : '';
+        $daily_limit = isset($_POST['daily_limit']) && is_numeric($_POST['daily_limit']) ? (int) $_POST['daily_limit'] : -1;
+
+        if (!\GenWavePlugin\Core\AiAccess::save($capability, $daily_limit)) {
+            wp_send_json_error(['message' => __('Choose a role and a daily number between 0 and 10000.', 'gen-wave')]);
+        }
+
+        wp_send_json_success(\GenWavePlugin\Core\AiAccess::forScript());
     }
 
     public function handle_refresh_credits()

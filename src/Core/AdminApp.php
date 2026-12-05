@@ -125,7 +125,7 @@ class AdminApp
             . esc_url($base . 'assistant-hebrew.woff2') . "') format('woff2');unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}";
     }
 
-    /** Everything the screens need, nothing secret (the license key only before connecting, to the admin who typed it). */
+    /** Everything the screens need, nothing secret: the license key only ever leaves the server masked. */
     private static function data(string $route): array
     {
         $connected = AgentAuth::isConnected();
@@ -156,6 +156,7 @@ class AdminApp
                 'verify'     => wp_create_nonce('verify_login_nonce'),
                 'disconnect' => wp_create_nonce('disconnect_account_nonce'),
                 'key'        => wp_create_nonce('save_ai_settings'),
+                'aiAccess'   => wp_create_nonce('genwave_ai_access_nonce'),
             ],
             'account' => [
                 'connected'     => $connected,
@@ -163,8 +164,10 @@ class AdminApp
                 'needsReconnect' => AgentAuth::needsReconnect() ?? '',
                 'expired'       => Config::get('license_expired') === '1',
                 'hasLicense'    => strlen($licenseKey) > 10,
-                'licenseMasked' => $licenseKey !== '' ? substr($licenseKey, 0, 8) . '••••' . substr($licenseKey, -4) : '',
-                'licenseKey'    => (!$connected && $canManage) ? $licenseKey : '',
+                // The full key is never sent to the browser: disconnect keeps it, so a
+                // user who may disconnect could otherwise read a key someone else entered.
+                // Reconnecting uses the saved key on the server (genwave_verify_login).
+                'licenseMasked' => ($canManage && $licenseKey !== '') ? substr($licenseKey, 0, 8) . '••••' . substr($licenseKey, -4) : '',
                 'usageText'     => $usage['text'] ?? '',
                 'usageTitle'    => $usage['title'] ?? '',
                 // ok | low | out (Free), light (paid past fair use), '' (nothing to say)
@@ -173,6 +176,7 @@ class AdminApp
                 'connectUrl'    => $canManage ? PanelConnect::startUrl() : '',
             ],
             'agent'   => AgentPlugin::forScript(),
+            'aiAccess' => $canManage ? AiAccess::forScript() : null,
             'links'   => [
                 'account' => Links::account(),
                 'usage'   => Links::app('usage'),

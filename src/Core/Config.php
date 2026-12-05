@@ -24,6 +24,9 @@ class Config {
         'disconnected' => '0',
         // '1' once the agent refused this site's signature (401): the key was revoked or the site disconnected in the account.
         'auth_rejected' => '0',
+        // AI writing: the lowest capability that may generate, and generations per user per day (Core\AiAccess).
+        'ai_capability' => '',
+        'ai_daily_limit' => '',
     ];
 
     public static function get($key) {

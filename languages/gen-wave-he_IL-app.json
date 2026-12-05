@@ -1,5 +1,5 @@
 {
- "translation-revision-date": "2026-10-26",
+ "translation-revision-date": "2026-12-05",
  "generator": "gen-wave",
  "domain": "messages",
  "locale_data": {
@@ -476,6 +476,42 @@
    ],
    "Cancel": [
     "ביטול"
+   ],
+   "Who can use AI writing": [
+    "מי יכול להשתמש בכתיבה עם AI"
+   ],
+   "Each use is charged to this site's Genwave account.": [
+    "כל שימוש מחויב בחשבון Genwave של האתר הזה."
+   ],
+   "Roles": [
+    "תפקידים"
+   ],
+   "Administrators only": [
+    "מנהלים בלבד"
+   ],
+   "Editors and above": [
+    "עורכים ומעלה"
+   ],
+   "Authors and above": [
+    "כותבים ומעלה"
+   ],
+   "Everyone who can edit posts": [
+    "כל מי שיכול לערוך פוסטים"
+   ],
+   "Daily limit per user": [
+    "מכסה יומית למשתמש"
+   ],
+   "How many times a user can ask for AI writing in a day. 0 means no limit. Administrators are not limited.": [
+    "כמה פעמים משתמש יכול לבקש כתיבה עם AI ביום. 0 פירושו בלי הגבלה. מנהלים אינם מוגבלים."
+   ],
+   "Save": [
+    "שמירה"
+   ],
+   "Saved.": [
+    "נשמר."
+   ],
+   "The settings could not be saved. Try again.": [
+    "לא ניתן היה לשמור את ההגדרות. נסו שוב."
    ]
   }
  }

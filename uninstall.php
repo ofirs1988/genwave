@@ -32,6 +32,9 @@ function genwave_uninstall_site() {
         'genwave_site_uid',
         'genwave_site_key',
         'genwave_disconnected',
+        'genwave_auth_rejected',
+        'genwave_ai_capability',
+        'genwave_ai_daily_limit',
         'genwave_admin_option',
         'genwave_mybusiness_settings',
         'genwave_db_version',
@@ -43,6 +46,7 @@ function genwave_uninstall_site() {
         delete_option($option);
     }
 
+    delete_metadata('user', 0, 'genwave_ai_usage_' . get_current_blog_id(), '', true);
     delete_transient('genwave_challenge_open');
     delete_transient('genwave_activation_redirect');
     delete_transient('genwave_plugin_marketplace_list');

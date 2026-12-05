@@ -159,6 +159,8 @@ function Connected({ a, d, agent, onDisconnect }) {
                 />
             </Card>
 
+            {a.canManage && d.aiAccess && <AiAccessCard d={d} />}
+
             {a.canManage && (
                 <Card title={__("Disconnect", 'gen-wave')} danger>
                     <Row
@@ -169,6 +171,63 @@ function Connected({ a, d, agent, onDisconnect }) {
                 </Card>
             )}
         </>
+    );
+}
+
+/** Who may use AI writing on this site and how much a day (Core\AiAccess). */
+function AiAccessCard({ d }) {
+    const [capability, setCapability] = useState(d.aiAccess?.capability || 'edit_others_posts');
+    const [limit, setLimit] = useState(String(d.aiAccess?.dailyLimit ?? 50));
+    const [busy, setBusy] = useState(false);
+    const [result, setResult] = useState(null);
+
+    const roles = [
+        { value: 'manage_options', label: __("Administrators only", 'gen-wave') },
+        { value: 'edit_others_posts', label: __("Editors and above", 'gen-wave') },
+        { value: 'publish_posts', label: __("Authors and above", 'gen-wave') },
+        { value: 'edit_posts', label: __("Everyone who can edit posts", 'gen-wave') },
+    ];
+
+    const save = async () => {
+        setBusy(true);
+        setResult(null);
+        const r = await ajax('genwave_save_ai_access', { security: d.nonces?.aiAccess, capability, daily_limit: limit });
+        setBusy(false);
+        setResult(
+            r?.success
+                ? { tone: 'ok', text: __("Saved.", 'gen-wave') }
+                : { tone: 'bad', text: r?.data?.message || __("The settings could not be saved. Try again.", 'gen-wave') }
+        );
+    };
+
+    return (
+        <Card title={__("Who can use AI writing", 'gen-wave')} hint={__("Each use is charged to this site's Genwave account.", 'gen-wave')}>
+            <label className="gw-field">
+                <span className="gw-field__label">{__("Roles", 'gen-wave')}</span>
+                <select className="gw-input" value={capability} onChange={(e) => setCapability(e.target.value)}>
+                    {roles.map((r) => (
+                        <option key={r.value} value={r.value}>{r.label}</option>
+                    ))}
+                </select>
+            </label>
+            <label className="gw-field">
+                <span className="gw-field__label">{__("Daily limit per user", 'gen-wave')}</span>
+                <input
+                    className="gw-input"
+                    type="number"
+                    min="0"
+                    max="10000"
+                    dir="ltr"
+                    value={limit}
+                    onChange={(e) => setLimit(e.target.value)}
+                />
+                <span className="gw-field__hint">{__("How many times a user can ask for AI writing in a day. 0 means no limit. Administrators are not limited.", 'gen-wave')}</span>
+            </label>
+            {result && <Callout tone={result.tone}>{result.text}</Callout>}
+            <div>
+                <Button variant="primary" busy={busy} onClick={save}>{__("Save", 'gen-wave')}</Button>
+            </div>
+        </Card>
     );
 }
 
@@ -227,8 +286,7 @@ function NotConnected({ a, d, busy, onReconnect }) {
                                             name="ai_license_key"
                                             dir="ltr"
                                             autoComplete="off"
-                                            placeholder="XXXX-XXXX-XXXX-XXXX"
-                                            defaultValue={a.licenseKey || ''}
+                                            placeholder={a.licenseMasked || 'XXXX-XXXX-XXXX-XXXX'}
                                             required
                                         />
                                         <span className="gw-field__hint">{__("Find it in your Genwave account, under the site.", 'gen-wave')}</span>
