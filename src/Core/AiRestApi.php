@@ -96,26 +96,43 @@ class AiRestApi extends WP_REST_Controller
     /**
      * Where a logged-in request stands on the REST nonce.
      *
-     * One rule for the filter above and for the administrator routes: a
-     * logged-in user needs a valid REST nonce, unless the request was
-     * authenticated by an application password, which is a credential of its
-     * own and cannot be sent by another site through the browser.
+     * One rule for the filter above and for the administrator routes: a user
+     * who is logged in by the login cookie needs a valid REST nonce.
      *
      * @return string 'not_needed' | 'ok' | 'missing' | 'invalid'
      */
     private function nonce_state(): string
     {
-        if (!is_user_logged_in()) {
-            return 'not_needed';
-        }
-        if (function_exists('rest_get_authenticated_app_password') && rest_get_authenticated_app_password() !== null) {
+        if (!$this->is_cookie_user()) {
             return 'not_needed';
         }
         $nonce = $this->request_nonce();
-        if ($nonce === '') {
+        if ($nonce === null) {
             return 'missing';
         }
         return wp_verify_nonce($nonce, 'wp_rest') ? 'ok' : 'invalid';
+    }
+
+    /**
+     * Whether the current user is logged in by the WordPress login cookie that
+     * came with this request.
+     *
+     * Only that case needs the nonce: the browser adds the cookie by itself, so
+     * another site could cause the request. A request authenticated by an
+     * application password, a token or a signature carries a credential of its
+     * own. The cookie is validated here, not read from core's
+     * $wp_rest_auth_cookie, which only holds the result of the last cookie
+     * check any code ran.
+     */
+    private function is_cookie_user(): bool
+    {
+        if (!is_user_logged_in()) {
+            return false;
+        }
+        if (function_exists('rest_get_authenticated_app_password') && rest_get_authenticated_app_password() !== null) {
+            return false;
+        }
+        return (int) wp_validate_auth_cookie('', 'logged_in') === get_current_user_id();
     }
 
     /** The answer to a wrong or missing nonce, never cached (as core does for its own). */
@@ -125,18 +142,24 @@ class AiRestApi extends WP_REST_Controller
         return new WP_Error('rest_cookie_invalid_nonce', __('Cookie check failed', 'gen-wave'), ['status' => 403]);
     }
 
-    /** The REST nonce sent with the request, read in core's order (_wpnonce, then the header), or ''. */
-    private function request_nonce(): string
+    /**
+     * The REST nonce sent with the request, exactly as core's
+     * rest_cookie_check_errors() picks it: _wpnonce when it is present (even
+     * empty), otherwise the X-WP-Nonce header, otherwise none.
+     *
+     * @return string|null Null when no nonce was sent at all.
+     */
+    private function request_nonce()
     {
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- this IS the nonce being read for verification
-        if (isset($_REQUEST['_wpnonce']) && is_string($_REQUEST['_wpnonce']) && $_REQUEST['_wpnonce'] !== '') {
+        if (isset($_REQUEST['_wpnonce'])) {
             // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-            return sanitize_text_field(wp_unslash($_REQUEST['_wpnonce']));
+            return is_string($_REQUEST['_wpnonce']) ? sanitize_text_field(wp_unslash($_REQUEST['_wpnonce'])) : '';
         }
-        if (isset($_SERVER['HTTP_X_WP_NONCE']) && $_SERVER['HTTP_X_WP_NONCE'] !== '') {
+        if (isset($_SERVER['HTTP_X_WP_NONCE'])) {
             return sanitize_text_field(wp_unslash($_SERVER['HTTP_X_WP_NONCE']));
         }
-        return '';
+        return null;
     }
 
     /** The REST route WordPress is serving (e.g. "/gen-wave/v1/verify-domain"), or ''. */
@@ -168,10 +191,9 @@ class AiRestApi extends WP_REST_Controller
     {
         // Check if user is logged in and is admin
         if (is_user_logged_in() && current_user_can('manage_options')) {
-            // Being logged in is never enough for these routes: the REST nonce must
-            // be valid too (or the request carries an application password). The
-            // same rule as allow_own_routes_through(), checked at the route as
-            // well so it holds whatever the filter chain did.
+            // A login cookie is never enough for these routes: the REST nonce must
+            // be valid too. The same rule as allow_own_routes_through(), checked
+            // at the route as well so it holds whatever the filter chain did.
             $state = $this->nonce_state();
             if ($state === 'missing' || $state === 'invalid') {
                 return $this->nonce_error();

@@ -48,6 +48,9 @@ function genwave_uninstall_site() {
 
     // The AI writing counter (Core\AiAccess::metaKey(); this file runs without the plugin's classes).
     delete_metadata('user', 0, 'genwave_ai_usage_' . get_current_blog_id(), '', true);
+    // Names used by a build that was never released, in case a test site ran it.
+    delete_metadata('user', 0, 'genwave_ai_usage_' . get_current_blog_id() . '_day', '', true);
+    delete_metadata('user', 0, 'genwave_ai_usage_' . get_current_blog_id() . '_count', '', true);
     delete_transient('genwave_challenge_open');
     delete_transient('genwave_activation_redirect');
     delete_transient('genwave_plugin_marketplace_list');

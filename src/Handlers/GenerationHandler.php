@@ -44,9 +44,7 @@ class GenerationHandler
     {
         if (is_string($value)) {
             if (in_array($field, self::PLAIN_TEXT_FIELDS, true)) {
-                // Tags out, nothing else touched: sanitize_text_field would also
-                // delete "%Ca" from "100%Cashmere" and encode a lone "<".
-                return trim(wp_strip_all_tags($value, $field === 'title'));
+                return self::plain_text($value, $field === 'title');
             }
             return wp_kses_post($value);
         }
@@ -61,6 +59,30 @@ class GenerationHandler
             return $value;
         }
         return is_scalar($value) || $value === null ? $value : null;
+    }
+
+    /**
+     * A plain-text field (a title, a short description) with every tag removed.
+     *
+     * wp_kses with no allowed tags removes the tags and leaves the text as
+     * entities; the entities are then turned back, so "Tom & Jerry", "I <3 cats"
+     * and "100%Cashmere" read as written in a text field. If turning them back
+     * would spell a tag (the text held an encoded "<img ...>"), the encoded form
+     * is kept: this value is also shown through innerHTML on the AI writing page.
+     *
+     * @param string $value       The generated text.
+     * @param bool   $single_line Whether line breaks become spaces (a title).
+     * @return string
+     */
+    private static function plain_text($value, $single_line)
+    {
+        $encoded = wp_kses($value, []);
+        if ($single_line) {
+            $encoded = preg_replace('/\s+/', ' ', $encoded);
+        }
+        $encoded = trim((string) $encoded);
+        $decoded = wp_specialchars_decode($encoded, ENT_QUOTES);
+        return preg_match('/<[a-z\/!?]/i', $decoded) ? $encoded : $decoded;
     }
 
     /**
@@ -82,11 +104,28 @@ class GenerationHandler
         }
     }
 
-    /** Whether a failed HTTP call may still have reached the agent (it timed out mid-request). */
-    private static function may_have_reached_agent($error)
+    /**
+     * Whether a failed HTTP call certainly never reached the agent.
+     *
+     * Only failures from before the request was sent: the host was not found,
+     * the connection was refused or never opened, TLS could not be set up, or
+     * WordPress blocked the request. Anything else (a read timeout, an empty or
+     * broken reply) may have reached the agent, which may have generated and
+     * charged.
+     *
+     * @param \WP_Error $error The transport error from wp_remote_post().
+     * @return bool
+     */
+    private static function never_reached_agent($error)
     {
-        $text = strtolower((string) $error->get_error_message());
-        return strpos($text, 'timed out') !== false || strpos($text, 'timeout') !== false || strpos($text, 'curl error 28') !== false;
+        if (in_array($error->get_error_code(), ['http_request_not_executed', 'http_request_block'], true)) {
+            return true;
+        }
+        $text = (string) $error->get_error_message();
+        if (preg_match('/cURL error (6|7|35|58|59|60|77):/', $text)) {
+            return true;
+        }
+        return (bool) preg_match('/cURL error 28: (Connection timed out|Resolving timed out|Failed to connect)/i', $text);
     }
 
     /**
@@ -390,8 +429,8 @@ class GenerationHandler
             ]);
 
             if (is_wp_error($agent_response)) {
-                // A call that never connected did no work; one that timed out may have.
-                $this->fail_request($wp_request_id, !self::may_have_reached_agent($agent_response));
+                // A call that never connected did no work; any other failure may have.
+                $this->fail_request($wp_request_id, self::never_reached_agent($agent_response));
                 wp_send_json_error([
                     /* translators: %s: error message */
                     'message' => sprintf(__('Error generating content: %s', 'gen-wave'), sanitize_text_field($agent_response->get_error_message())),
@@ -422,8 +461,11 @@ class GenerationHandler
                 if ($msg === '') {
                     $msg = __('Generation failed', 'gen-wave');
                 }
-                // The agent answered with an error: it generated nothing it charged for.
-                $this->fail_request($wp_request_id, true);
+                // Only an error the agent itself wrote (parsed JSON with its detail or
+                // message) shows it charged nothing. A gateway page in front of it
+                // (502, 504) does not: the agent may still have finished the work.
+                $from_agent = is_array($result) && (isset($result['detail']) || isset($result['message']) || isset($result['error']));
+                $this->fail_request($wp_request_id, $from_agent);
                 wp_send_json_error(['message' => $msg]);
                 return;
             }
@@ -431,9 +473,6 @@ class GenerationHandler
             // Clean the whole answer here, once, whatever its shape, so every screen
             // that shows it or puts it in an editor gets safe text.
             $result = self::clean_generated($result);
-            if (!is_array($result)) {
-                $result = [];
-            }
 
             // Sync the balance everywhere: the shared option the agent uses + the
             // anchor's own copy, so admin bar / dashboard / account all agree.

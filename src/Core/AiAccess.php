@@ -24,13 +24,19 @@ class AiAccess
     const DEFAULT_DAILY_LIMIT = 50;
     const MAX_DAILY_LIMIT = 10000;
 
+    /**
+     * The counter is one number per user: the day (YYYYMMDD) times this, plus
+     * the count for that day. It must stay above MAX_DAILY_LIMIT.
+     */
+    const DAY_FACTOR = 100000;
+
     /** reserve() answers. */
     const TAKEN = 'taken';
     const LIMIT_REACHED = 'limit';
     const UNAVAILABLE = 'unavailable';
 
-    /** @var string The day the last reserve() counted against, so release() gives back that day only. */
-    private static $reservedDay = '';
+    /** @var int The day (YYYYMMDD) the last reserve() counted against, so release() gives back that day only. */
+    private static $reservedDay = 0;
 
     /** The capability a user needs to generate text. */
     public static function capability(): string
@@ -73,54 +79,38 @@ class AiAccess
     }
 
     /**
-     * The user meta key of the counter: ['day' => 'Y-m-d', 'count' => int].
-     * Per site, because user meta is shared across a multisite network.
-     * uninstall.php removes the same key (it runs without this class).
+     * The user meta key of the counter. Per site, because user meta is shared
+     * across a multisite network. uninstall.php removes the same key (it runs
+     * without this class).
      */
     public static function metaKey(): string
     {
         return 'genwave_ai_usage_' . get_current_blog_id();
     }
 
-    /**
-     * Run a read-and-write of one user's counter with no other request in between.
-     *
-     * A named database lock, so requests sent at the same moment (also the first
-     * ones of a day, when the count is reset) take their turn one by one.
-     *
-     * @param int      $userId The user whose counter is touched.
-     * @param callable $work   Receives nothing, returns the result.
-     * @return mixed The result of $work, or null when the lock could not be taken.
-     */
-    private static function locked(int $userId, callable $work)
+    /** Today's count for a user (for display and tests). */
+    public static function usedToday(int $userId): int
     {
-        global $wpdb;
-
-        $name = 'gw_ai_' . md5(DB_NAME . '|' . $wpdb->prefix . '|' . get_current_blog_id() . '|' . $userId);
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- a named lock, nothing to cache
-        $got = $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, %d)', $name, 5));
-        if ((string) $got !== '1') {
-            return null;
-        }
-        try {
-            // Another request may have changed the counter since this one loaded the user's meta.
-            wp_cache_delete($userId, 'user_meta');
-            return $work();
-        } finally {
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- releases the named lock
-            $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $name));
-        }
+        $value = (int) get_user_meta($userId, self::metaKey(), true);
+        return intdiv($value, self::DAY_FACTOR) === (int) wp_date('Ymd') ? $value % self::DAY_FACTOR : 0;
     }
 
     /**
      * Take one of today's generations for the current user, before the paid call.
      *
+     * One UPDATE does everything: it starts a new day at 1, or adds 1 to today's
+     * count, and only when the limit is not reached. The database runs it as one
+     * step, so requests sent at the same moment (also the first of a day) cannot
+     * pass on the same reading, on any MySQL or MariaDB setup.
+     *
      * @return string TAKEN, LIMIT_REACHED (today's number is used up), or UNAVAILABLE
-     *                (the counter could not be read or written; nothing was taken).
+     *                (the counter could not be written; nothing was taken).
      */
     public static function reserve(): string
     {
-        self::$reservedDay = '';
+        global $wpdb;
+
+        self::$reservedDay = 0;
         if (!self::isCounted()) {
             return self::TAKEN;
         }
@@ -128,29 +118,59 @@ class AiAccess
         if (!$userId) {
             return self::UNAVAILABLE;
         }
-        $limit = self::dailyLimit();
         $key = self::metaKey();
-        $today = wp_date('Y-m-d');
+        $today = (int) wp_date('Ymd');
+        $factor = self::DAY_FACTOR;
 
-        $answer = self::locked($userId, function () use ($userId, $key, $today, $limit) {
-            $saved = get_user_meta($userId, $key, true);
-            $count = (is_array($saved) && ($saved['day'] ?? '') === $today) ? (int) ($saved['count'] ?? 0) : 0;
-            if ($count >= $limit) {
-                return self::LIMIT_REACHED;
-            }
-            update_user_meta($userId, $key, ['day' => $today, 'count' => $count + 1]);
-            // Read it back: a store that silently refuses the write must not pass as taken.
+        // The row has to exist for the UPDATE to act on it. Insert-if-absent in one
+        // statement: add_user_meta() checks and inserts in two, so parallel first
+        // requests would each add a row.
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one atomic insert-if-absent
+        if (get_user_meta($userId, $key, true) === '') {
+            $wpdb->query($wpdb->prepare(
+                "INSERT INTO {$wpdb->usermeta} (user_id, meta_key, meta_value)
+                 SELECT %d, %s, '0' FROM DUAL
+                  WHERE NOT EXISTS (SELECT 1 FROM {$wpdb->usermeta} WHERE user_id = %d AND meta_key = %s)",
+                $userId,
+                $key,
+                $userId,
+                $key
+            ));
             wp_cache_delete($userId, 'user_meta');
-            $check = get_user_meta($userId, $key, true);
-            return (is_array($check) && ($check['day'] ?? '') === $today && (int) ($check['count'] ?? 0) === $count + 1)
-                ? self::TAKEN
-                : self::UNAVAILABLE;
-        });
-
-        if ($answer === self::TAKEN) {
-            self::$reservedDay = $today;
         }
-        return $answer === null ? self::UNAVAILABLE : $answer;
+        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one atomic check-and-add; the meta cache is cleared below
+        $changed = $wpdb->query($wpdb->prepare(
+            "UPDATE {$wpdb->usermeta}
+                SET meta_value = CASE
+                    WHEN FLOOR(CAST(meta_value AS UNSIGNED) / %d) = %d THEN CAST(meta_value AS UNSIGNED) + 1
+                    ELSE %d
+                END
+              WHERE user_id = %d AND meta_key = %s
+                AND (FLOOR(CAST(meta_value AS UNSIGNED) / %d) <> %d OR MOD(CAST(meta_value AS UNSIGNED), %d) < %d)",
+            $factor,
+            $today,
+            $today * $factor + 1,
+            $userId,
+            $key,
+            $factor,
+            $today,
+            $factor,
+            self::dailyLimit()
+        ));
+        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+        wp_cache_delete($userId, 'user_meta');
+
+        if ($changed === false) {
+            return self::UNAVAILABLE;
+        }
+        if ((int) $changed > 0) {
+            self::$reservedDay = $today;
+            return self::TAKEN;
+        }
+        // Nothing changed: the limit is reached, unless the row is not there at all.
+        return get_user_meta($userId, $key, true) === '' ? self::UNAVAILABLE : self::LIMIT_REACHED;
     }
 
     /**
@@ -159,20 +179,29 @@ class AiAccess
      */
     public static function release(): void
     {
+        global $wpdb;
+
         $day = self::$reservedDay;
-        self::$reservedDay = '';
+        self::$reservedDay = 0;
         $userId = get_current_user_id();
-        if ($day === '' || !$userId) {
+        if (!$day || !$userId) {
             return;
         }
-        $key = self::metaKey();
-        self::locked($userId, function () use ($userId, $key, $day) {
-            $saved = get_user_meta($userId, $key, true);
-            if (is_array($saved) && ($saved['day'] ?? '') === $day && (int) ($saved['count'] ?? 0) > 0) {
-                update_user_meta($userId, $key, ['day' => $day, 'count' => (int) $saved['count'] - 1]);
-            }
-            return true;
-        });
+        $factor = self::DAY_FACTOR;
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- atomic decrement; the meta cache is cleared below
+        $wpdb->query($wpdb->prepare(
+            "UPDATE {$wpdb->usermeta}
+                SET meta_value = CAST(meta_value AS UNSIGNED) - 1
+              WHERE user_id = %d AND meta_key = %s
+                AND FLOOR(CAST(meta_value AS UNSIGNED) / %d) = %d AND MOD(CAST(meta_value AS UNSIGNED), %d) > 0",
+            $userId,
+            self::metaKey(),
+            $factor,
+            $day,
+            $factor
+        ));
+        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+        wp_cache_delete($userId, 'user_meta');
     }
 
     /** What the settings card needs. */

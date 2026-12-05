@@ -10,7 +10,7 @@ class MetaBox {
 
     public function __construct() {
         // Only register metabox if Genwave Pro is NOT active
-        if (!$this->is_pro_active()) {
+        if (!self::is_pro_active()) {
             add_action('add_meta_boxes', [$this, 'register_meta_boxes']);
             add_action('save_post', [$this, 'save_meta_box_data']);
         }
@@ -19,21 +19,23 @@ class MetaBox {
     /**
      * Check if Genwave Pro plugin is active
      */
-    private function is_pro_active() {
+    private static function is_pro_active() {
         return defined('GEN_WAVE_PRO_VERSION');
     }
 
     /**
      * Whether the AI box is shown on the edit screen of a post type, for the
-     * current user. The one rule for registering the box and for loading its
-     * scripts and nonces (Core\Enqueue).
+     * current user. One rule for registering the box and for loading its scripts
+     * and nonces (Core\Enqueue). It is about the box only: the generation
+     * request itself is checked in GenerationHandler (role, daily number, and
+     * edit_post on the post), which also serves the AI writing page.
      *
      * @param string $post_type The post type of the edit screen.
      * @return bool
      */
     public static function should_show($post_type) {
         // Genwave Pro brings its own box.
-        if (defined('GEN_WAVE_PRO_VERSION')) {
+        if (self::is_pro_active()) {
             return false;
         }
         // The box spends the connected account's AI credits: only roles the
