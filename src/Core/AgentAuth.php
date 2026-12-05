@@ -200,8 +200,13 @@ class AgentAuth
     {
         // Only a request that left with a signature this class issued says something about the site's key.
         $nonce = is_array($args['headers'] ?? null) ? ($args['headers']['X-GW-Nonce'] ?? '') : '';
-        if (is_wp_error($response) || !self::isAgentUrl($url) || !is_string($nonce) || !isset(self::$issued[$nonce])
-            || empty($args['headers']['X-GW-Signature'])) {
+        if (!is_string($nonce) || !isset(self::$issued[$nonce])) {
+            return $response;
+        }
+        $issued = self::$issued[$nonce];
+        unset(self::$issued[$nonce]); // judged once
+        $sent = $args['headers']['X-GW-Signature'] ?? '';
+        if (is_wp_error($response) || !self::isAgentUrl($url) || !is_string($sent) || !hash_equals($issued, $sent)) {
             return $response;
         }
         $code = (int) wp_remote_retrieve_response_code($response);
@@ -385,7 +390,7 @@ class AgentAuth
         $headers = self::signedHeaders($method, $path, $body);
         if (!empty($headers)) {
             $args['headers'] = array_merge(is_array($args['headers'] ?? null) ? $args['headers'] : [], $headers);
-            self::$issued[$headers['X-GW-Nonce']] = true;
+            self::$issued[$headers['X-GW-Nonce']] = $headers['X-GW-Signature'];
         }
         return $args;
     }
