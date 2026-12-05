@@ -560,6 +560,7 @@ class GenerationHandler
             // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
             if (!$record) {
+                wp_send_json_error(['message' => __('Valid Post request ID is required', 'gen-wave')]);
                 return;
             }
 

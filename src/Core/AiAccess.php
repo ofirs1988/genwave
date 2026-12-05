@@ -104,10 +104,12 @@ class AiAccess
     /**
      * Take one of the site's generations for today, before the paid call.
      *
-     * One UPDATE does everything: it starts a new day at 1, or adds 1 to today's
+     * One UPDATE does the counting: it starts a new day at 1, or adds 1 to today's
      * count, and only when the limit is not reached. The database runs it as one
      * step, so requests sent at the same moment (also the first of a day) cannot
-     * pass on the same reading.
+     * pass on the same reading. When it changes nothing, the row is read once to
+     * tell why: missing (the site's first ever) or not a number, which is put
+     * right and counted again, or today's number is used up.
      *
      * @return string TAKEN, LIMIT_REACHED (today's number is used up), or UNAVAILABLE
      *                (the counter could not be written; nothing was taken).
@@ -123,45 +125,90 @@ class AiAccess
         $today = (int) wp_date('Ymd');
 
         $changed = self::addOne($today);
-        if ($changed === false || $changed === 0) {
-            // Either the limit is reached, or the row is missing (the site's
-            // first ever) or holds something that is not a number, which a
-            // strict SQL mode refuses to count with. Only then: add the row if
-            // absent (option_name is unique, so parallel first requests cannot
-            // add two), start a bad value again from zero, and try once more.
-            // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the counter is never read through the options cache
-            $added = $wpdb->query($wpdb->prepare(
-                "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, '0', 'no')",
-                self::USAGE_OPTION
-            ));
-            $healed = $wpdb->query($wpdb->prepare(
-                "UPDATE {$wpdb->options} SET option_value = '0' WHERE option_name = %s AND option_value NOT REGEXP '^[0-9]+$'",
-                self::USAGE_OPTION
-            ));
-            // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-            if ($added === false || $healed === false) {
-                return self::UNAVAILABLE;
-            }
-            if ($added > 0 || $healed > 0 || $changed === false) {
-                $changed = self::addOne($today);
-            }
-        }
         if ($changed === false) {
             return self::UNAVAILABLE;
         }
-        if ($changed > 0) {
-            self::$reservedDay = $today;
-            return self::TAKEN;
+        if ($changed === 0) {
+            $state = self::rowState($today);
+            if ($state === false) {
+                return self::UNAVAILABLE;
+            }
+            if ($state === self::ROW_FULL) {
+                return self::LIMIT_REACHED;
+            }
+            // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the counter is never read through the options cache
+            $fixed = 1;
+            if ($state === self::ROW_MISSING) {
+                // option_name is unique, so parallel first requests cannot add two rows.
+                $fixed = $wpdb->query($wpdb->prepare(
+                    "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, '0', 'no')",
+                    self::USAGE_OPTION
+                ));
+            } elseif ($state === self::ROW_BAD) {
+                $fixed = $wpdb->query($wpdb->prepare(
+                    "UPDATE {$wpdb->options} SET option_value = '0' WHERE option_name = %s AND option_value NOT REGEXP '^[0-9]+$'",
+                    self::USAGE_OPTION
+                ));
+            }
+            // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+            if ($fixed === false) {
+                return self::UNAVAILABLE;
+            }
+            // Also when the row has room (ROW_OPEN): a parallel first request
+            // added it between the count and the read.
+            $changed = self::addOne($today);
+            if ($changed === false) {
+                return self::UNAVAILABLE;
+            }
+            if ($changed === 0) {
+                // Used up by others in between, unless the row still could not be put right.
+                $state = self::rowState($today);
+                return ($state === self::ROW_FULL || $state === self::ROW_OPEN) ? self::LIMIT_REACHED : self::UNAVAILABLE;
+            }
         }
-        // The row is there, holds a number, and nothing changed: today's number is used up.
-        return self::LIMIT_REACHED;
+        self::$reservedDay = $today;
+        return self::TAKEN;
     }
 
+    const ROW_FULL = 'full';
+    const ROW_OPEN = 'open';
+    const ROW_MISSING = 'missing';
+    const ROW_BAD = 'bad';
+
+    /**
+     * What the counter row looks like, read only when the count changed nothing.
+     *
+     * @return string|false ROW_FULL (today's number is used up), ROW_OPEN (a number with
+     *                      room), ROW_MISSING, ROW_BAD (not a number), false on a database error.
+     */
+    private static function rowState(int $today)
+    {
+        global $wpdb;
+
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the counter is never read through the options cache
+        $value = $wpdb->get_var($wpdb->prepare(
+            "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s",
+            self::USAGE_OPTION
+        ));
+        if ($value === null) {
+            return $wpdb->last_error !== '' ? false : self::ROW_MISSING;
+        }
+        $value = (string) $value;
+        if (!preg_match('/^[0-9]+$/', $value)) {
+            return self::ROW_BAD;
+        }
+        // As text: the stored number is past a 32-bit PHP integer.
+        $digits = strlen((string) (self::DAY_FACTOR - 1));
+        $day = (int) substr($value, 0, -$digits);
+        $count = (int) substr($value, -$digits);
+        return ($day === $today && $count >= self::dailyLimit()) ? self::ROW_FULL : self::ROW_OPEN;
+    }
     /**
      * The one statement that counts: a new day starts at 1, today's count grows
-     * by 1, and nothing changes at the limit.
+     * by 1, and nothing changes at the limit. A value that is not a number is
+     * left alone (the CASE keeps a strict SQL mode from casting it and failing).
      *
-     * @return int|false Rows changed (1 = taken, 0 = at the limit or no row), false on a database error.
+     * @return int|false Rows changed (1 = taken, 0 = at the limit, no row, or not a number), false on a database error.
      */
     private static function addOne(int $today)
     {
@@ -176,7 +223,11 @@ class AiAccess
                     ELSE CAST(%s AS UNSIGNED)
                 END
               WHERE option_name = %s
-                AND (FLOOR(CAST(option_value AS UNSIGNED) / %d) <> %d OR MOD(CAST(option_value AS UNSIGNED), %d) < %d)",
+                AND CASE
+                    WHEN option_value NOT REGEXP '^[0-9]+$' THEN 0
+                    WHEN FLOOR(CAST(option_value AS UNSIGNED) / %d) <> %d OR MOD(CAST(option_value AS UNSIGNED), %d) < %d THEN 1
+                    ELSE 0
+                END = 1",
             $factor,
             $today,
             // As text: day times factor plus one is past a 32-bit PHP integer.
