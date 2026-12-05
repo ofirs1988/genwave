@@ -176,8 +176,9 @@ function Connected({ a, d, agent, onDisconnect }) {
 
 /** Who may use AI writing on this site and how much a day (Core\AiAccess). */
 function AiAccessCard({ d }) {
-    const [capability, setCapability] = useState(d.aiAccess?.capability || 'edit_posts');
-    const [limit, setLimit] = useState(String(d.aiAccess?.dailyLimit ?? 50));
+    // The card renders only with d.aiAccess; the defaults live in Core\AiAccess.
+    const [capability, setCapability] = useState(d.aiAccess.capability);
+    const [limit, setLimit] = useState(String(d.aiAccess.dailyLimit));
     const [busy, setBusy] = useState(false);
     const [result, setResult] = useState(null);
 
@@ -193,6 +194,11 @@ function AiAccessCard({ d }) {
         setResult(null);
         const r = await ajax('genwave_save_ai_access', { security: d.nonces?.aiAccess, capability, daily_limit: limit });
         setBusy(false);
+        // Show what was really saved (5.5 is stored as 5).
+        if (r?.success && r.data?.capability) {
+            setCapability(r.data.capability);
+            setLimit(String(r.data.dailyLimit));
+        }
         setResult(
             r?.success
                 ? { tone: 'ok', text: __("Saved.", 'gen-wave') }

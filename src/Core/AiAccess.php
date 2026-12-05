@@ -12,8 +12,9 @@ if (!defined('ABSPATH')) {
  * Every generation is charged to the Genwave account the administrator
  * connected, and the signed request names the site only, so the limits have to
  * be enforced here: the administrator picks the lowest role that may generate
- * (by default everyone who can edit posts, as before this setting existed) and
- * a daily number of generations per user, which is what bounds the spend.
+ * (by default everyone who can edit posts or products, as before this setting
+ * existed) and a daily number of generations per user. The limit is per user,
+ * not per site: a site that hands out writing roles freely should narrow the role.
  * Administrators are never limited.
  */
 class AiAccess
@@ -70,7 +71,14 @@ class AiAccess
     /** Whether the current user may use AI writing at all. */
     public static function userCan(): bool
     {
-        return current_user_can(self::capability());
+        $capability = self::capability();
+        if (current_user_can($capability)) {
+            return true;
+        }
+        // The widest level is "whoever can edit the item", as before this setting
+        // existed: a store role that edits products but not posts keeps the box.
+        // The caller still checks edit_post on the item itself.
+        return $capability === 'edit_posts' && current_user_can('edit_products');
     }
 
     /** Whether the current user is counted against the daily limit. */

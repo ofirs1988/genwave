@@ -48,8 +48,8 @@ or 1.3.5). The customer changelog describes these generically.
 
 - **AI writing has an owner-set role and a daily limit.** New `Core\AiAccess`:
   the administrator chooses the lowest role that may generate (options
-  `genwave_ai_capability`, default `edit_posts`, so everyone who can edit
-  posts, as before)
+  `genwave_ai_capability`, default `edit_posts`, which also lets in a role
+  that can edit products only, so everyone who could use it before)
   and a number of generations per user per day (`genwave_ai_daily_limit`,
   default 50, 0 = no limit; administrators are not limited; counted in user
   meta `genwave_ai_usage_<blog id>` as one number, the day times 100000 plus
@@ -69,7 +69,10 @@ or 1.3.5). The customer changelog describes these generically.
   screen has a "Who can use AI writing" card (`genwave_save_ai_access`).
   **Behaviour change:** the same roles see the AI box as before, but each
   user other than an administrator is now limited to 50 generations a day
-  until the administrator changes the number.
+  until the administrator changes the number. The limit is per user, not per
+  site. A user who is not an administrator and opens the AI box on a site
+  that is not connected is told to ask an administrator, without a button to
+  a screen they cannot open.
 - **The full license key never reaches the browser.** `AdminApp::data()` sends
   only the masked key; the key field on the Account screen shows it as a
   placeholder, and "Try the saved key again" reconnects with the stored key.
@@ -85,7 +88,7 @@ or 1.3.5). The customer changelog describes these generically.
 - `uninstall.php` also removes `genwave_auth_rejected`, the two AI writing
   options and the per-user usage counter.
 - `languages/gen-wave.pot` and the Hebrew screen translations carry the new
-  strings; the bundle is rebuilt (`dist/bundle.acc550f6.js`).
+  strings; the bundle in `dist/` is rebuilt.
 ## 1.3.4, 1.3.5 - 2026-11-02
 
 ### Changed

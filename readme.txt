@@ -23,7 +23,7 @@ https://www.youtube.com/watch?v=eb_tTcoxoKY
 = What this plugin does =
 
 * **Connect your site.** Click "Connect to Genwave", sign in or create a free account, and approve the site. There is no key to copy. If you prefer, you can paste your license key instead.
-* **AI writing.** Pick a product or a post and ask for a new title, description or short description. You can add your own instructions and choose the language. You read the text first and save it only if you like it. Everyone who can edit posts can use it, and an administrator can change who can use it and how many times a day on the Account screen.
+* **AI writing.** Pick a product or a post and ask for a new title, description or short description. You can add your own instructions and choose the language. You read the text first and save it only if you like it. Administrators use the AI writing screen, and everyone who can edit a post or a product also has an AI box inside the editor. An administrator can change who can use it and how many times a day on the Account screen.
 * **Genwave plugins.** See the Genwave plugins (Genwave Agent, Genwave Chatbot and Genwave Elements) and whether each one is installed and active on your site. A link takes you to your Genwave account to download any that are missing. This plugin never installs or activates other plugins for you.
 * **Overview.** See whether your site is connected, whether Genwave Agent is installed and active, and a link to your usage and plan.
 * **Maintenance.** Check and repair the few database tables this plugin keeps. Nothing is deleted.
@@ -105,7 +105,7 @@ AI writing can write in English, Hebrew, Arabic, Spanish, French, German, Italia
 
 = Who on my site can use AI writing? =
 
-Everyone who can edit posts, unless you change it. Each use counts toward your Genwave plan, so each person can ask up to 50 times a day, and an administrator can change that number and limit AI writing to Authors, Editors or administrators only. You set both on the Account screen, under "Who can use AI writing". Administrators have no daily limit.
+Everyone who can edit posts or products has an AI box in the editor, unless you change it. The AI writing screen in the Genwave menu is for administrators. Each use counts toward your Genwave plan, so each person can ask up to 50 times a day, and an administrator can change that number and limit AI writing to Authors, Editors or administrators only. You set both on the Account screen, under "Who can use AI writing". Administrators have no daily limit.
 
 = Does it work with WooCommerce? =
 
