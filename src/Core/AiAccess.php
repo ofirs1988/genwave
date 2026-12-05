@@ -111,7 +111,7 @@ class AiAccess
      * the same reading. When it changes nothing, either today's number is used
      * up or the row is not there yet (the site's first ever): the row is then
      * inserted only if absent, already holding this generation, and a request
-     * that lost that race counts once more.
+     * that lost that race counts once more. A refused request writes nothing.
      *
      * @return string TAKEN, LIMIT_REACHED (today's number is used up), or UNAVAILABLE
      *                (the counter could not be written; nothing was taken).
@@ -126,34 +126,37 @@ class AiAccess
         }
         // current_time(), not wp_date(): its output passes through no filter.
         $today = (int) current_time('Ymd');
-        if ($today < 10000101) {
-            return self::UNAVAILABLE;
-        }
         // As text: day times factor plus one is past a 32-bit PHP integer.
-        $first = sprintf('%d%05d', $today, 1);
+        $first = $today . str_pad('1', strlen((string) (self::DAY_FACTOR - 1)), '0', STR_PAD_LEFT);
 
         $changed = self::addOne($today, $first);
         if ($changed === 0) {
-            // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the counter is never read through the options cache
-            // option_name is unique, so parallel first requests cannot add two rows.
-            $changed = $wpdb->query($wpdb->prepare(
-                "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')",
-                self::USAGE_OPTION,
-                $first
-            ));
+            // At the limit, or the row is not there yet. It is added only after
+            // a read found none, so a refused request writes nothing.
+            $exists = self::rowExists();
+            if ($exists === null) {
+                return self::UNAVAILABLE;
+            }
+            if (!$exists) {
+                // option_name is unique, so parallel first requests cannot add two rows.
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the counter is never read through the options cache
+                $changed = $wpdb->query($wpdb->prepare(
+                    "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')",
+                    self::USAGE_OPTION,
+                    $first
+                ));
+                if ($changed === 0 && !self::rowExists()) {
+                    // Not added and not there: the counter cannot be kept.
+                    return self::UNAVAILABLE;
+                }
+            }
             if ($changed === 0) {
                 // The row is there: added by a parallel request, or at the limit.
                 $changed = self::addOne($today, $first);
+                if ($changed === 0) {
+                    return self::LIMIT_REACHED;
+                }
             }
-            if ($changed === 0) {
-                // At the limit, unless the row could not be added at all.
-                $rows = $wpdb->get_var($wpdb->prepare(
-                    "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name = %s",
-                    self::USAGE_OPTION
-                ));
-                return ($rows !== null && (int) $rows > 0) ? self::LIMIT_REACHED : self::UNAVAILABLE;
-            }
-            // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
         }
         if ($changed === false) {
             return self::UNAVAILABLE;
@@ -162,9 +165,22 @@ class AiAccess
         return self::TAKEN;
     }
 
+    /** @return bool|null Whether the counter row is there; null on a database error. */
+    private static function rowExists()
+    {
+        global $wpdb;
+
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the counter is never read through the options cache
+        $rows = $wpdb->get_var($wpdb->prepare(
+            "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name = %s",
+            self::USAGE_OPTION
+        ));
+        return $rows === null ? null : (int) $rows > 0;
+    }
+
     /**
      * The one statement that counts. A value that is empty, too long or holds
-     * anything but digits starts again at 1 like a new day; the CASE order keeps
+     * anything but digits starts again at 1 like another day; the CASE order keeps
      * such a value away from CAST, which a strict SQL mode refuses.
      *
      * @param int    $today YYYYMMDD in the site's time.
@@ -205,6 +221,7 @@ class AiAccess
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
         return $changed === false ? false : (int) $changed;
     }
+
     /**
      * Give back the generation taken with reserve(), when it is certain that
      * nothing was generated or charged. Only the day it was taken on is touched.

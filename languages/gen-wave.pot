@@ -269,12 +269,6 @@ msgstr ""
 msgid "Failed to update conversion status"
 msgstr ""
 
-#. translators: %s: error message
-#: src/Handlers/GenerationHandler.php:423
-#, php-format
-msgid "Error: %s"
-msgstr ""
-
 #: src/Handlers/PluginsHandler.php:53
 msgid "Failed to fetch plugin list"
 msgstr ""

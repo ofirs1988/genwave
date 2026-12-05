@@ -609,7 +609,7 @@ class GenerationHandler
                 // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Debug mode only
                 error_log('Genwave Mark Converted: Exception: ' . $e->getMessage());
             }
-            // A fixed message: the exception text stays in the log.
+            // A fixed message: the exception text is never sent to the browser.
             wp_send_json_error(['message' => __('Failed to update conversion status', 'gen-wave')]);
         }
     }
