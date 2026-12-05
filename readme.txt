@@ -105,7 +105,7 @@ AI writing can write in English, Hebrew, Arabic, Spanish, French, German, Italia
 
 = Who on my site can use AI writing? =
 
-Everyone who can edit posts or products has an AI box in the editor, unless you change it. The AI writing screen in the Genwave menu is for administrators. Each use counts toward your Genwave plan, so each person can ask up to 50 times a day, and an administrator can change that number and limit AI writing to Authors, Editors or administrators only. You set both on the Account screen, under "Who can use AI writing". Administrators have no daily limit.
+Everyone who can edit posts or products has an AI box in the editor, unless you change it. The AI writing screen in the Genwave menu is for administrators. Each use counts toward your Genwave plan, so the site has a daily limit of 50 uses, shared by everyone who is not an administrator. An administrator can change that number and limit AI writing to Authors, Editors or administrators only. You set both on the Account screen, under "Who can use AI writing". Administrators have no daily limit and are not counted.
 
 = Does it work with WooCommerce? =
 

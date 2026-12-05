@@ -13,9 +13,9 @@ if (!defined('ABSPATH')) {
  * connected, and the signed request names the site only, so the limits have to
  * be enforced here: the administrator picks the lowest role that may generate
  * (by default everyone who can edit posts or products, as before this setting
- * existed) and a daily number of generations per user. The limit is per user,
- * not per site: a site that hands out writing roles freely should narrow the role.
- * Administrators are never limited.
+ * existed) and a daily number of generations for the whole site, shared by
+ * everyone who is not an administrator, so the spend is bounded however many
+ * accounts the site has. Administrators are never limited or counted.
  */
 class AiAccess
 {
@@ -27,7 +27,7 @@ class AiAccess
     const MAX_DAILY_LIMIT = 10000;
 
     /**
-     * The counter is one number per user: the day (YYYYMMDD) times this, plus
+     * The counter is one number per site: the day (YYYYMMDD) times this, plus
      * the count for that day. It must stay above MAX_DAILY_LIMIT.
      */
     const DAY_FACTOR = 100000;
@@ -47,7 +47,7 @@ class AiAccess
         return in_array($saved, self::LEVELS, true) ? $saved : self::DEFAULT_CAPABILITY;
     }
 
-    /** Generations per user per day; 0 means no limit. */
+    /** Generations per day for the whole site (administrators aside); 0 means no limit. */
     public static function dailyLimit(): int
     {
         $saved = Config::get('ai_daily_limit');
@@ -68,7 +68,6 @@ class AiAccess
         return true;
     }
 
-    /** Whether the current user may use AI writing at all. */
     /**
      * Whether the current user may use AI writing on items of this post type.
      *
@@ -87,24 +86,22 @@ class AiAccess
         return current_user_can($type ? $type->cap->edit_posts : 'edit_posts');
     }
 
-    /** Whether the current user is counted against the daily limit. */
+    /** Whether the current user is counted against the site's daily limit. */
     private static function isCounted(): bool
     {
         return !current_user_can('manage_options') && self::dailyLimit() > 0;
     }
 
     /**
-     * The user meta key of the counter. Per site, because user meta is shared
-     * across a multisite network. uninstall.php removes the same key (it runs
-     * without this class).
+     * The option that holds the site's counter. One per site: on a multisite
+     * network every site has its own options table. Not autoloaded, and read
+     * and written only by the queries below. uninstall.php removes the same
+     * name (it runs without this class).
      */
-    public static function metaKey(): string
-    {
-        return 'genwave_ai_usage_' . get_current_blog_id();
-    }
+    const USAGE_OPTION = 'genwave_ai_usage';
 
     /**
-     * Take one of today's generations for the current user, before the paid call.
+     * Take one of the site's generations for today, before the paid call.
      *
      * One UPDATE does everything: it starts a new day at 1, or adds 1 to today's
      * count, and only when the limit is not reached. The database runs it as one
@@ -122,61 +119,40 @@ class AiAccess
         if (!self::isCounted()) {
             return self::TAKEN;
         }
-        $userId = get_current_user_id();
-        if (!$userId) {
-            return self::UNAVAILABLE;
-        }
-        $key = self::metaKey();
         $today = (int) wp_date('Ymd');
         $factor = self::DAY_FACTOR;
 
-        // The row has to exist, holding a number, for the UPDATE to act on it.
-        // Insert-if-absent in one statement narrows the window in which parallel
-        // first requests each add a row (usermeta has no unique key to rule it
-        // out); if two rows ever exist the UPDATE moves both, so the limit holds.
-        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one atomic insert-if-absent
-        $stored = get_user_meta($userId, $key, true);
-        if ($stored !== '' && !(is_string($stored) && ctype_digit($stored))) {
-            // Not a number (left by an earlier build): start again from zero, or a
-            // strict SQL mode would refuse the arithmetic below for ever.
-            update_user_meta($userId, $key, '0');
-        } elseif ($stored === '') {
-            $wpdb->query($wpdb->prepare(
-                "INSERT INTO {$wpdb->usermeta} (user_id, meta_key, meta_value)
-                 SELECT %d, %s, '0' FROM DUAL
-                  WHERE NOT EXISTS (SELECT 1 FROM {$wpdb->usermeta} WHERE user_id = %d AND meta_key = %s)",
-                $userId,
-                $key,
-                $userId,
-                $key
-            ));
-            wp_cache_delete($userId, 'user_meta');
-        }
-        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-
-        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one atomic check-and-add; the meta cache is cleared below
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- an atomic counter; it is never read through the options cache
+        // The row has to exist for the UPDATE to act on it. option_name is
+        // unique, so parallel first requests cannot add a second row.
+        $wpdb->query($wpdb->prepare(
+            "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, '0', 'no')",
+            self::USAGE_OPTION
+        ));
+        // A value that is not a number would make a strict SQL mode refuse the
+        // arithmetic below for ever: start again from zero.
+        $wpdb->query($wpdb->prepare(
+            "UPDATE {$wpdb->options} SET option_value = '0' WHERE option_name = %s AND option_value NOT REGEXP '^[0-9]+$'",
+            self::USAGE_OPTION
+        ));
         $changed = $wpdb->query($wpdb->prepare(
-            "UPDATE {$wpdb->usermeta}
-                SET meta_value = CASE
-                    WHEN FLOOR(CAST(meta_value AS UNSIGNED) / %d) = %d THEN CAST(meta_value AS UNSIGNED) + 1
+            "UPDATE {$wpdb->options}
+                SET option_value = CASE
+                    WHEN FLOOR(CAST(option_value AS UNSIGNED) / %d) = %d THEN CAST(option_value AS UNSIGNED) + 1
                     ELSE CAST(%s AS UNSIGNED)
                 END
-              WHERE user_id = %d AND meta_key = %s
-                AND (FLOOR(CAST(meta_value AS UNSIGNED) / %d) <> %d OR MOD(CAST(meta_value AS UNSIGNED), %d) < %d)",
+              WHERE option_name = %s
+                AND (FLOOR(CAST(option_value AS UNSIGNED) / %d) <> %d OR MOD(CAST(option_value AS UNSIGNED), %d) < %d)",
             $factor,
             $today,
             // As text: day times factor plus one is past a 32-bit PHP integer.
             sprintf('%d%05d', $today, 1),
-            $userId,
-            $key,
+            self::USAGE_OPTION,
             $factor,
             $today,
             $factor,
             self::dailyLimit()
         ));
-        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-        wp_cache_delete($userId, 'user_meta');
-
         if ($changed === false) {
             return self::UNAVAILABLE;
         }
@@ -185,7 +161,12 @@ class AiAccess
             return self::TAKEN;
         }
         // Nothing changed: the limit is reached, unless the row is not there at all.
-        return get_user_meta($userId, $key, true) === '' ? self::UNAVAILABLE : self::LIMIT_REACHED;
+        $exists = $wpdb->get_var($wpdb->prepare(
+            "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name = %s",
+            self::USAGE_OPTION
+        ));
+        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+        return $exists ? self::LIMIT_REACHED : self::UNAVAILABLE;
     }
 
     /**
@@ -198,25 +179,22 @@ class AiAccess
 
         $day = self::$reservedDay;
         self::$reservedDay = 0;
-        $userId = get_current_user_id();
-        if (!$day || !$userId) {
+        if (!$day) {
             return;
         }
         $factor = self::DAY_FACTOR;
-        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- atomic decrement; the meta cache is cleared below
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- atomic decrement of the counter
         $wpdb->query($wpdb->prepare(
-            "UPDATE {$wpdb->usermeta}
-                SET meta_value = CAST(meta_value AS UNSIGNED) - 1
-              WHERE user_id = %d AND meta_key = %s
-                AND FLOOR(CAST(meta_value AS UNSIGNED) / %d) = %d AND MOD(CAST(meta_value AS UNSIGNED), %d) > 0",
-            $userId,
-            self::metaKey(),
+            "UPDATE {$wpdb->options}
+                SET option_value = CAST(option_value AS UNSIGNED) - 1
+              WHERE option_name = %s
+                AND FLOOR(CAST(option_value AS UNSIGNED) / %d) = %d AND MOD(CAST(option_value AS UNSIGNED), %d) > 0",
+            self::USAGE_OPTION,
             $factor,
             $day,
             $factor
         ));
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-        wp_cache_delete($userId, 'user_meta');
     }
 
     /** What the settings card needs. */

@@ -238,7 +238,7 @@ class GenerationHandler
             }
 
             // Every generation is charged to the connected account: the role the
-            // administrator chose, and the user's daily number, decide who may spend.
+            // administrator chose, and the site's daily number, decide who may spend.
             if (!AiAccess::userCan($post->post_type)) {
                 wp_send_json_error(['message' => __('Your role cannot use AI writing on this site. Ask an administrator.', 'gen-wave')]);
                 return;
@@ -246,7 +246,7 @@ class GenerationHandler
             // Taken now, one request at a time, and given back if the agent does no work.
             $taken = AiAccess::reserve();
             if ($taken === AiAccess::LIMIT_REACHED) {
-                wp_send_json_error(['message' => __('You reached today\'s limit for AI writing. Try again tomorrow, or ask an administrator to raise it.', 'gen-wave')]);
+                wp_send_json_error(['message' => __('This site reached today\'s limit for AI writing. Try again tomorrow, or ask an administrator to raise it.', 'gen-wave')]);
                 return;
             }
             if ($taken !== AiAccess::TAKEN) {

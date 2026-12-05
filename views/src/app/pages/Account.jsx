@@ -219,7 +219,7 @@ function AiAccessCard({ d }) {
                 </select>
             </label>
             <label className="gw-field">
-                <span className="gw-field__label">{__("Daily limit per user", 'gen-wave')}</span>
+                <span className="gw-field__label">{__("Daily limit for the site", 'gen-wave')}</span>
                 <input
                     className="gw-input"
                     type="number"
@@ -230,7 +230,7 @@ function AiAccessCard({ d }) {
                     disabled={busy}
                     onChange={(e) => setLimit(e.target.value)}
                 />
-                <span className="gw-field__hint">{__("How many times a user can ask for AI writing in a day. 0 means no limit. Administrators are not limited.", 'gen-wave')}</span>
+                <span className="gw-field__hint">{__("How many times AI writing can be used on this site in a day, by everyone together. 0 means no limit. Administrators are not limited or counted.", 'gen-wave')}</span>
             </label>
             {result && <Callout tone={result.tone}>{result.text}</Callout>}
             <div>

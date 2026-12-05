@@ -498,11 +498,11 @@
    "Everyone who can edit the post or product": [
     "כל מי שיכול לערוך את הפוסט או המוצר"
    ],
-   "Daily limit per user": [
-    "מכסה יומית למשתמש"
+   "Daily limit for the site": [
+    "מכסה יומית לאתר"
    ],
-   "How many times a user can ask for AI writing in a day. 0 means no limit. Administrators are not limited.": [
-    "כמה פעמים משתמש יכול לבקש כתיבה עם AI ביום. 0 פירושו בלי הגבלה. מנהלים אינם מוגבלים."
+   "How many times AI writing can be used on this site in a day, by everyone together. 0 means no limit. Administrators are not limited or counted.": [
+    "כמה פעמים אפשר להשתמש בכתיבה עם AI באתר ביום, לכל המשתמשים יחד. 0 פירושו בלי הגבלה. מנהלים אינם מוגבלים ואינם נספרים."
    ],
    "Save": [
     "שמירה"

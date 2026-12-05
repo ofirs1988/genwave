@@ -51,13 +51,14 @@ or 1.3.5). The customer changelog describes these generically.
   `genwave_ai_capability`, default `edit_posts`, which at this widest level
   means the edit capability of the item's own post type, so a role that can
   edit products only keeps the box on products, as before)
-  and a number of generations per user per day (`genwave_ai_daily_limit`,
-  default 50, 0 = no limit; administrators are not limited; counted in user
-  meta `genwave_ai_usage_<blog id>` as one number, the day times 100000 plus
-  the count). A generation is taken before the paid call by a single UPDATE
+  and a number of generations per day for the whole site, shared by everyone
+  who is not an administrator (`genwave_ai_daily_limit`, default 50, 0 = no
+  limit; administrators are not limited or counted; kept in the option
+  `genwave_ai_usage`, not autoloaded, as one number, the day times 100000
+  plus the count), so the spend is bounded however many accounts a site has. A generation is taken before the paid call by a single UPDATE
   that starts a new day or adds one, only below the limit, so parallel
-  requests cannot pass on the same reading (also the first of a day, and a
-  user's first ever, where the row is inserted only if absent). It is given
+  requests cannot pass on the same reading (also the first of a day, and the
+  site's first ever, where the row is inserted only if absent). It is given
   back only when the agent certainly did no work: the request never left
   (host not found, connection refused, TLS failure), the agent itself
   answered with an error, or the server in front of it could not reach it
@@ -68,10 +69,9 @@ or 1.3.5). The customer changelog describes these generically.
   on pages, not for a role below the choice, not when Genwave Pro is active),
   the AI box is not registered for a role below the choice, and the Account
   screen has a "Who can use AI writing" card (`genwave_save_ai_access`).
-  **Behaviour change:** the same roles see the AI box as before, but each
-  user other than an administrator is now limited to 50 generations a day
-  until the administrator changes the number. The limit is per user, not per
-  site. A user who is not an administrator and opens the AI box on a site
+  **Behaviour change:** the same roles see the AI box as before, but users
+  other than administrators now share 50 generations a day on the site until
+  the administrator changes the number. A user who is not an administrator and opens the AI box on a site
   that is not connected is told to ask an administrator, without a button to
   a screen they cannot open.
 - **The full license key never reaches the browser.** `AdminApp::data()` sends
@@ -87,7 +87,7 @@ or 1.3.5). The customer changelog describes these generically.
 
 - `.gitignore` ignores the internal notes `CLAUDE.md` and `GENWAVE.md`.
 - `uninstall.php` also removes `genwave_auth_rejected`, the two AI writing
-  options and the per-user usage counter.
+  options and the usage counter.
 - `languages/gen-wave.pot` and the Hebrew screen translations carry the new
   strings; the bundle in `dist/` is rebuilt.
 ## 1.3.4, 1.3.5 - 2026-11-02
