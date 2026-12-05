@@ -57,11 +57,11 @@ or 1.3.5). The customer changelog describes these generically.
   `genwave_ai_usage`, not autoloaded, as one number, the day times 100000
   plus the count), so the spend is bounded however many accounts a site has. A generation is taken before the paid call by a single UPDATE
   that starts a new day or adds one, only below the limit, so parallel
-  requests cannot pass on the same reading (also the first of a day). When
-  that UPDATE changes nothing the row is read once: a missing row (the site's
-  first ever) is inserted only if absent and a value that is not a number
-  starts again from zero, then the count runs once more; otherwise today's
-  number is used up. It is given
+  requests cannot pass on the same reading (also the first of a day); a
+  stored value that is not a usable number starts again like a new day. When
+  that UPDATE changes nothing, the row is inserted only if absent (the site's
+  first ever) already holding this generation, a request that lost that race
+  counts once more, and otherwise today's number is used up. It is given
   back only when the agent certainly did no work: the request never left
   (host not found, connection refused, TLS failure), the agent itself
   answered with an error, or the server in front of it could not reach it

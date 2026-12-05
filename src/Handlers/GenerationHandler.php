@@ -560,7 +560,10 @@ class GenerationHandler
             // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
             if (!$record) {
-                wp_send_json_error(['message' => __('Valid Post request ID is required', 'gen-wave')]);
+                // A failed read is not a bad id.
+                wp_send_json_error(['message' => $wpdb->last_error !== ''
+                    ? __('Failed to update conversion status', 'gen-wave')
+                    : __('Valid Post request ID is required', 'gen-wave')]);
                 return;
             }
 
@@ -601,13 +604,13 @@ class GenerationHandler
                 wp_send_json_error(['message' => __('Failed to update conversion status', 'gen-wave')]);
             }
 
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
             if (defined('WP_DEBUG') && WP_DEBUG) {
                 // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Debug mode only
                 error_log('Genwave Mark Converted: Exception: ' . $e->getMessage());
             }
-            /* translators: %s: error message */
-            wp_send_json_error(['message' => sprintf(__('Error: %s', 'gen-wave'), $e->getMessage())]);
+            // A fixed message: the exception text stays in the log.
+            wp_send_json_error(['message' => __('Failed to update conversion status', 'gen-wave')]);
         }
     }
 
