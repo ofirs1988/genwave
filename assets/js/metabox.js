@@ -429,7 +429,7 @@ jQuery(document).ready(function($) {
                     }
                 } else {
                     var errorMsg = (response.data && response.data.message) ? response.data.message : 'Failed to generate content.';
-                    $statusContainer.html('<div class="genwave-action-message error"><i class="dashicons dashicons-no"></i><span><strong>Error:</strong> ' + errorMsg + '</span></div>');
+                    $statusContainer.html('<div class="genwave-action-message error"><i class="dashicons dashicons-no"></i><span><strong>Error:</strong> ' + escapeHtml(String(errorMsg)) + '</span></div>');
 
                     // Show error in modal - replace entire wrapper
                     $('#genwave-content-wrapper').html(getErrorHTML('Generation Failed', errorMsg));

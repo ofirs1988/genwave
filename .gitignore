@@ -5,3 +5,6 @@ node_modules/
 .DS_Store
 *.log
 .env
+# Internal notes with infrastructure details. This repo is public: never commit them.
+/CLAUDE.md
+/GENWAVE.md

@@ -26,6 +26,29 @@ class GenerationHandler
      *
      * @return void
      */
+    /**
+     * Pass every string of the generated results through wp_kses_post.
+     *
+     * Removes scripts, event-handler attributes and other markup a post may not
+     * hold, whatever the capability of the user who asked for the text.
+     *
+     * @param mixed $value The results list from the agent (nested arrays of strings).
+     * @param int   $depth Recursion guard.
+     * @return mixed The same shape with cleaned strings.
+     */
+    private static function clean_generated($value, $depth = 0)
+    {
+        if (is_string($value)) {
+            return wp_kses_post($value);
+        }
+        if (is_array($value) && $depth < 8) {
+            foreach ($value as $key => $item) {
+                $value[$key] = self::clean_generated($item, $depth + 1);
+            }
+        }
+        return $value;
+    }
+
     public function handle_genwave_generate_single()
     {
         global $wpdb;
@@ -235,10 +258,16 @@ class GenerationHandler
                 error_log("Genwave: Language: " . $language);
                 // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Debug mode only
                 error_log("Genwave: Length: " . $length);
-                // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log,WordPress.PHP.DevelopmentFunctions.error_log_print_r -- Debug mode only
-                error_log("Genwave: Post data: " . print_r($post_data, true));
+                // Sizes only. The post text and the instructions never go to the log:
+                // a draft or private post would be copied to a file with other readers.
                 // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Debug mode only
-                error_log("Genwave: Custom Instructions: " . $custom_instructions);
+                error_log(sprintf(
+                    'Genwave: Post data sizes: title %d, content %d, excerpt %d, instructions %d',
+                    strlen((string) ($post_data['title'] ?? '')),
+                    strlen((string) ($post_data['content'] ?? '')),
+                    strlen((string) ($post_data['excerpt'] ?? '')),
+                    strlen((string) $custom_instructions)
+                ));
             }
 
             // Get credentials for logging (encrypted)
@@ -292,7 +321,7 @@ class GenerationHandler
             if (is_wp_error($agent_response)) {
                 wp_send_json_error([
                     /* translators: %s: error message */
-                    'message' => sprintf(__('Error generating content: %s', 'gen-wave'), $agent_response->get_error_message()),
+                    'message' => sprintf(__('Error generating content: %s', 'gen-wave'), sanitize_text_field($agent_response->get_error_message())),
                 ]);
                 return;
             }
@@ -302,9 +331,22 @@ class GenerationHandler
 
             if ($code !== 200 || !is_array($result) || empty($result['success'])) {
                 // FastAPI puts errors under `detail`; our handler uses {error,message}.
-                $msg = $result['detail']['message'] ?? ($result['message'] ?? __('Generation failed', 'gen-wave'));
+                // The text comes from a remote service (and may carry a provider's
+                // error), so it reaches the browser as plain text only.
+                $msg = is_array($result) ? ($result['detail']['message'] ?? ($result['message'] ?? '')) : '';
+                $msg = is_scalar($msg) ? sanitize_text_field((string) $msg) : '';
+                if ($msg === '') {
+                    $msg = __('Generation failed', 'gen-wave');
+                }
                 wp_send_json_error(['message' => $msg]);
                 return;
+            }
+
+            // The generated text is model output built from post content that a
+            // lower-privileged author may have written. Clean it here, once, so every
+            // screen that shows it or puts it in an editor gets safe HTML.
+            if (isset($result['results']['results']) && is_array($result['results']['results'])) {
+                $result['results']['results'] = self::clean_generated($result['results']['results']);
             }
 
             // Sync the balance everywhere: the shared option the agent uses + the

@@ -35,8 +35,10 @@ class ProductHandler
             return;
         }
 
-        // SECURITY: Verify user capabilities (admin only)
-        if (!current_user_can('edit_posts')) {
+        // SECURITY: products need a product capability. edit_posts is held by
+        // contributors and authors, who may not open products at all, and the
+        // admin-context query below also returns draft, pending and scheduled ones.
+        if (!current_user_can('edit_products') && !current_user_can('manage_options')) {
             wp_send_json_error(__('Insufficient permissions', 'gen-wave'), 403);
             return;
         }

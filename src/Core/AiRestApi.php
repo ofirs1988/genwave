@@ -104,7 +104,18 @@ class AiRestApi extends WP_REST_Controller
     {
         // Check if user is logged in and is admin
         if (is_user_logged_in() && current_user_can('manage_options')) {
-            return true;
+            // The login cookie alone is not enough. WordPress checks the REST nonce
+            // in its cookie step, but that step is skipped when another plugin has
+            // already answered rest_authentication_errors, and allow_own_routes_through()
+            // then clears that answer. So the nonce is verified here, for every request.
+            $nonce = $request->get_header('x_wp_nonce');
+            if (!$nonce) {
+                $nonce = $request->get_param('_wpnonce');
+            }
+            if (is_string($nonce) && $nonce !== '' && wp_verify_nonce($nonce, 'wp_rest')) {
+                return true;
+            }
+            return new WP_Error('rest_cookie_invalid_nonce', __('Cookie check failed', 'gen-wave'), ['status' => 403]);
         }
 
         if (defined('WP_DEBUG') && WP_DEBUG) {

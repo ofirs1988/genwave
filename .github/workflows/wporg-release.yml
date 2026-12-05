@@ -3,9 +3,13 @@ name: Release to WordPress.org
 # Manual, one-click release of the free plugin to the WordPress.org SVN repo —
 # the SVN equivalent of the pro/seo release.yml (which ship to R2 instead).
 #
-# Requires two repo secrets (Settings -> Secrets and variables -> Actions):
-#   WPORG_SVN_USERNAME  — your WordPress.org account username
-#   WPORG_SVN_PASSWORD  — your WordPress.org account password
+# Requires two secrets stored in the "wporg-release" environment (Settings ->
+# Environments -> wporg-release), NOT as repository secrets:
+#   WPORG_SVN_USERNAME  — the WordPress.org username
+#   WPORG_SVN_PASSWORD  — the WordPress.org SVN password
+# The environment allows only the master branch and asks the owner to approve
+# each run, so a run started from another branch cannot read them. A repository
+# secret would be readable from any branch: keep them in the environment only.
 #
 # It bumps the version, writes the changelog, builds assets, deploys trunk +
 # tags/<version> to WordPress.org, commits the bump back, and cuts a GitHub Release.
@@ -35,12 +39,21 @@ on:
 jobs:
   release:
     runs-on: ubuntu-latest
+    # Holds the WordPress.org secrets; restricted to master, with owner approval.
+    environment: wporg-release
     permissions:
       contents: write
 
     steps:
+      - name: Release only from master
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/master" ]; then
+            echo "::error::Releases are published from master only (this run is on $GITHUB_REF)."
+            exit 1
+          fi
+
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -108,7 +121,7 @@ jobs:
           grep -m1 "Tested up to:" readme.txt
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '20'
 
@@ -129,7 +142,7 @@ jobs:
           fi
 
       - name: Deploy to WordPress.org
-        uses: 10up/action-wordpress-plugin-deploy@stable
+        uses: 10up/action-wordpress-plugin-deploy@54bd289b8525fd23a5c365ec369185f2966529c2 # stable, 2026-12-05
         with:
           generate-zip: true
         env:
@@ -139,6 +152,7 @@ jobs:
           VERSION: ${{ steps.bump.outputs.new }}
 
       - name: Commit and push version bump
+        id: commit
         run: |
           NEW="${{ steps.bump.outputs.new }}"
           git config user.name "github-actions[bot]"
@@ -152,12 +166,15 @@ jobs:
             git commit -m "chore: release $NEW"
             git push
           fi
+          # The commit that was published: the release tag is created on it.
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: v${{ steps.bump.outputs.new }}
           name: v${{ steps.bump.outputs.new }}
+          target_commitish: ${{ steps.commit.outputs.sha }}
           body: |
             ## Changelog
             ${{ inputs.changelog }}

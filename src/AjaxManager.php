@@ -85,6 +85,14 @@ class AjaxManager
         if (!isset($_POST['security']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['security'])), 'refresh_credits_nonce')) {
             wp_send_json_error(['message' => 'Invalid nonce']);
         }
+
+        // This action can clear the stored connection and rewrites the shared
+        // balance, so it is for administrators only, like disconnect. The nonce
+        // alone is not enough: it is printed on every edit screen.
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(['message' => __('Insufficient permissions', 'gen-wave')], 403);
+        }
+
         $response = (new TokensController())->RefreshCredits();
 
         // Check for error response

@@ -4,6 +4,39 @@ Developer-facing changelog for the GenWave (free / anchor) plugin. The customer
 changelog for WordPress.org lives in `readme.txt` and is written at release time
 (security items are described there generically, not by vulnerability).
 
+## 1.3.4 (unreleased)
+
+### Security
+
+Hardening from a source review of 1.3.3. The customer changelog describes these
+generically.
+
+- **Generated text is cleaned on the server.** `GenerationHandler` passes every
+  string of the agent's results through `wp_kses_post` before it returns them,
+  so the AI writing page and the AI box in the editor receive safe HTML
+  whichever user asked for it.
+- **Error text from the agent is plain text.** The message is passed through
+  `sanitize_text_field` in PHP, and `metabox.js` escapes it in the status line.
+- **Admin REST routes check the REST nonce themselves.** `check_admin_permission`
+  verifies `X-WP-Nonce` / `_wpnonce` for `responses`, `response-data` and
+  `converting-products` instead of relying on WordPress's cookie step having run.
+- **Balance refresh is for administrators.** `genwave_refresh_credits` (and the
+  old `genwave_refresh_tokens` name) now require `manage_options`.
+- **Product list needs a product capability.** `genwave_get_all_products`
+  requires `edit_products` (or `manage_options`) instead of `edit_posts`.
+- **Debug log holds sizes only.** With `WP_DEBUG` on, generation logs the length
+  of the title, content, excerpt and instructions, not their text.
+- **Workflow actions are pinned to commit SHAs** in `wporg-release.yml` and
+  `gitleaks.yml`. Update the SHA and the version comment together.
+- **Releases are bound to master.** The release job runs in the `wporg-release`
+  environment (master only, owner approval), stops when started from another
+  branch, and creates the release tag on the commit that was published. The
+  WordPress.org secrets belong in that environment, not in repository secrets.
+
+### Changed
+
+- `.gitignore` ignores the internal notes `CLAUDE.md` and `GENWAVE.md`.
+
 ## 1.3.3 - 2026-10-27
 
 ### Changed
