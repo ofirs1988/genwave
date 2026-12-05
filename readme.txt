@@ -4,7 +4,7 @@ Tags: ai, ai-agent, ai-writing, content-generation, woocommerce
 Requires at least: 5.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.3.6
+Stable tag: 1.3.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -138,6 +138,9 @@ Yes. Each site in the network connects to Genwave on its own.
 5. Genwave Agent, a separate plugin you add from your Genwave account, answering a question about the store
 
 == Changelog ==
+
+= 1.3.7 =
+* Security hardening of the site connection check.
 
 = 1.3.6 =
 * Security hardening and a new AI access setting: choose which roles can use AI writing and set a daily limit for the site.
