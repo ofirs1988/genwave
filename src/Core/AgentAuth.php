@@ -10,9 +10,9 @@ if (!defined('ABSPATH')) {
  * Signed agent authentication (v2).
  *
  * The site connects once against the panel, which proves domain ownership with
- * an HMAC challenge and returns a per-site signing key. Every request to the
- * agent is then signed with that key, so the agent can verify each call
- * cryptographically. No bearer tokens, no license key sent as a credential.
+ * an HMAC challenge and returns a per-site signing key. The Genwave plugins'
+ * requests to the agent are then signed with that key (see signOutbound for
+ * which requests), so the agent can verify each call cryptographically. No bearer tokens, no license key sent as a credential.
  *
  * Stored (wp_options, via Config): genwave_site_uid, genwave_site_key (base64).
  */
@@ -198,7 +198,8 @@ class AgentAuth
      */
     public static function watchAgentAuth($response, $args, $url)
     {
-        if (is_wp_error($response) || !self::isAgentUrl($url) || empty($args['headers']['X-GW-Signature'])) {
+        // Only a request this class signed says something about the site's key.
+        if (is_wp_error($response) || !self::isAgentUrl($url) || empty($args[self::SIGNED_HERE])) {
             return $response;
         }
         $code = (int) wp_remote_retrieve_response_code($response);
@@ -288,10 +289,18 @@ class AgentAuth
         exit;
     }
 
-    /** The request argument a Genwave plugin sets to have its request to the agent signed. */
+    /**
+     * The request argument that has a request to the agent signed. Another
+     * Genwave plugin writes the string itself ('genwave_sign' => true): this
+     * constant and signed() do not exist in gen-wave before 1.3.8, and that
+     * plugin must keep working next to an older gen-wave.
+     */
     public const SIGN_ARG = 'genwave_sign';
 
-    /** Request arguments marked as Genwave's own: AgentAuth::signed(['timeout' => 20, ...]). */
+    /** Set by signOutbound on a request it signed, so watchAgentAuth judges only those. */
+    private const SIGNED_HERE = '_genwave_signed';
+
+    /** Request arguments marked as this plugin's own: AgentAuth::signed(['timeout' => 20, ...]). */
     public static function signed(array $args = []): array
     {
         $args[self::SIGN_ARG] = true;
@@ -301,25 +310,42 @@ class AgentAuth
     /**
      * True while a Genwave plugin on this site still relies on the old rule
      * (every request to the agent host is signed) because it does not mark its
-     * requests yet. A plugin that marks them says so by adding its folder name
-     * to the `genwave_plugins_marking_requests` filter.
+     * requests yet. A plugin that marks them adds its name, as it is published
+     * ('genwave-chatbot'), to the `genwave_plugins_marking_requests` filter.
+     * Listed from the start: this plugin, and the Genwave plugins that never
+     * call the agent.
      */
     private static function hostSigningNeeded(): bool
     {
-        $marking = (array) apply_filters('genwave_plugins_marking_requests', ['gen-wave']);
+        $marking = (array) apply_filters(
+            'genwave_plugins_marking_requests',
+            ['gen-wave', 'genwave-elements', 'genwave-transfer']
+        );
         if (defined('GENWAVE_AGENT_VERSION') && !in_array('genwave-agent', $marking, true)) {
             return true;
         }
         if (defined('GENWAVE_CHATBOT_VERSION') && !in_array('genwave-chatbot', $marking, true)) {
             return true;
         }
+        // Any other Genwave plugin, by its folder. A folder is a listed plugin's
+        // when it is that name or starts with it ("genwave-chatbot-main").
         $active = (array) get_option('active_plugins', []);
         if (is_multisite()) {
             $active = array_merge($active, array_keys((array) get_site_option('active_sitewide_plugins', [])));
         }
         foreach ($active as $file) {
-            $folder = strtok((string) $file, '/');
-            if (strpos($folder, 'genwave-') === 0 && !in_array($folder, $marking, true)) {
+            $folder = explode('/', (string) $file, 2)[0];
+            if (strpos($folder, 'genwave-') !== 0) {
+                continue;
+            }
+            $listed = false;
+            foreach ($marking as $name) {
+                if (is_string($name) && $name !== '' && strpos($folder, $name) === 0) {
+                    $listed = true;
+                    break;
+                }
+            }
+            if (!$listed) {
                 return true;
             }
         }
@@ -368,6 +394,7 @@ class AgentAuth
         $headers = self::signedHeaders($method, $path, $body);
         if (!empty($headers)) {
             $args['headers'] = array_merge(is_array($args['headers'] ?? null) ? $args['headers'] : [], $headers);
+            $args[self::SIGNED_HERE] = true;
         }
         return $args;
     }

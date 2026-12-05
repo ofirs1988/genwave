@@ -100,8 +100,8 @@ if (!defined('GENWAVE_AGENT_API_URL')) {
 }
 
 
-// Auth v2: the site connects with an HMAC challenge and signs every agent request
-// with a per-site key (see src/Core/AgentAuth.php). No shared secret ships in source;
+// Auth v2: the site connects with an HMAC challenge and signs the Genwave plugins'
+// agent requests with a per-site key (see src/Core/AgentAuth.php). No shared secret ships in source;
 // the removed AES key (findings F1/F9) and GEN_WAVE_SECRET_KEY are gone entirely.
 
 // Include Composer's autoload file

@@ -414,7 +414,7 @@ class GenerationHandler
 
             // From here the agent may generate and charge, whatever comes back.
             $give_back = false;
-            $agent_response = wp_remote_post(rtrim($agent_base, '/') . '/generate-single', [
+            $agent_response = wp_remote_post(rtrim($agent_base, '/') . '/generate-single', \GenWavePlugin\Core\AgentAuth::signed([
                 'headers' => [
                     'Content-Type'  => 'application/json',
                     'Accept'        => 'application/json',
@@ -438,8 +438,7 @@ class GenerationHandler
                 ]),
                 'timeout'   => 60,
                 'sslverify' => !$agent_is_local,
-                \GenWavePlugin\Core\AgentAuth::SIGN_ARG => true,
-            ]);
+            ]));
 
             if (is_wp_error($agent_response)) {
                 // A call that never connected did no work; any other failure may have.

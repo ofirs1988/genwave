@@ -15,9 +15,15 @@ changelog for WordPress.org lives in `readme.txt` and is written at release time
   `AgentAuth::signed($args)`); this plugin marks its two agent calls
   (`/credits`, `/generate-single`). The old rule stays only on a site that
   runs a Genwave plugin which does not mark yet: a loaded Agent or Chatbot, or
-  any active `genwave-*` plugin, whose folder name is not in the
-  `genwave_plugins_marking_requests` filter. A plugin that marks adds itself
-  there.
+  any other active `genwave-*` plugin, that is not named in the
+  `genwave_plugins_marking_requests` filter. A plugin that marks adds its
+  published name there (`genwave-chatbot`) and writes the argument as a plain
+  string, since the constant and helper do not exist before 1.3.8. Elements
+  and Transfer never call the agent and are listed from the start.
+- The reconnect notice follows only requests this plugin signed
+  (`watchAgentAuth`), so a 401 to a request that carried someone else's
+  signature headers no longer flags the connection.
+
 ## 1.3.7 - 2026-12-06
 
 ### Security
