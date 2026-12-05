@@ -4,7 +4,19 @@ Developer-facing changelog for the Genwave (free / anchor) plugin. The customer
 changelog for WordPress.org lives in `readme.txt` and is written at release time
 (security items are described there generically, not by vulnerability).
 
-## 1.3.6 (unreleased)
+## 1.3.7 (unreleased)
+
+### Security
+
+- **The connection check answers only this site's own request.** Connecting,
+  reconnecting and disconnecting now send a random one-time value to the panel
+  (`connect_nonce`), and `verify-domain` answers a challenge only when it
+  brings that value back, once (`AgentAuth::acceptChallenge`). The short
+  window in which the site answers is closed in a `finally`, so it does not
+  stay open when the request to the panel fails. Needs a panel that passes the
+  value on (app.genwave.ai does); a panel that does not is refused.
+
+## 1.3.6 - 2026-12-05
 
 ### Security
 

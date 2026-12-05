@@ -31,12 +31,20 @@ class AgentAuth
      * The verify-domain challenge is answered only while this site is talking to
      * the panel (connect, disconnect): a short window opened before the request
      * and closed after it. Five minutes covers a slow panel; it closes itself.
+     *
+     * The window belongs to one request: opening it makes a random one-time
+     * value that goes to the panel in that request, and the challenge is
+     * answered only when it brings the same value back, once. A challenge the
+     * panel sends for someone else's request during the window is refused.
      */
     private const CHALLENGE_WINDOW = 'genwave_challenge_open';
 
-    public static function openChallenge(): void
+    /** Open the window and return the one-time value to send to the panel. */
+    public static function openChallenge(): string
     {
-        set_transient(self::CHALLENGE_WINDOW, 1, 5 * MINUTE_IN_SECONDS);
+        $nonce = bin2hex(random_bytes(16));
+        set_transient(self::CHALLENGE_WINDOW, $nonce, 5 * MINUTE_IN_SECONDS);
+        return $nonce;
     }
 
     public static function closeChallenge(): void
@@ -44,9 +52,18 @@ class AgentAuth
         delete_transient(self::CHALLENGE_WINDOW);
     }
 
-    public static function challengeOpen(): bool
+    /**
+     * Whether a challenge carrying this one-time value is the one this site
+     * asked for. A match uses the value up.
+     */
+    public static function acceptChallenge(string $nonce): bool
     {
-        return (bool) get_transient(self::CHALLENGE_WINDOW);
+        $open = get_transient(self::CHALLENGE_WINDOW);
+        if (!is_string($open) || $open === '' || $nonce === '' || !hash_equals($open, $nonce)) {
+            return false;
+        }
+        self::closeChallenge();
+        return true;
     }
 
     /** True once the site has completed the signed connect. */
@@ -67,19 +84,23 @@ class AgentAuth
         }
 
         // The panel calls back to verify-domain during this request: answer it now, and only now.
-        self::openChallenge();
-        $response = wp_remote_post(self::panelUrl() . '/api/plugin/connect', [
-            'headers' => ['Content-Type' => 'application/json', 'Accept' => 'application/json'],
-            'body' => wp_json_encode([
-                'license_key' => $licenseKey,
-                'site_url' => get_site_url(),
-            ]),
-            'timeout' => 30,
-            // Local panel over http/self-signed; real panel is always verified.
-            'sslverify' => ! preg_match('#(localhost|127\.0\.0\.1|\.local)#', self::panelUrl()),
-        ]);
-
-        self::closeChallenge();
+        $nonce = self::openChallenge();
+        try {
+            $response = wp_remote_post(self::panelUrl() . '/api/plugin/connect', [
+                'headers' => ['Content-Type' => 'application/json', 'Accept' => 'application/json'],
+                'body' => wp_json_encode([
+                    'license_key' => $licenseKey,
+                    'site_url' => get_site_url(),
+                    'connect_nonce' => $nonce,
+                ]),
+                'timeout' => 30,
+                // Local panel over http/self-signed; real panel is always verified.
+                'sslverify' => ! preg_match('#(localhost|127\.0\.0\.1|\.local)#', self::panelUrl()),
+            ]);
+        } finally {
+            // Also when the request throws: the window never stays open.
+            self::closeChallenge();
+        }
 
         if (is_wp_error($response)) {
             return ['success' => false, 'message' => $response->get_error_message()];
@@ -122,17 +143,21 @@ class AgentAuth
         $siteUrl = Config::get('domain') ?: get_site_url();
 
         if (!empty($licenseKey)) {
-            self::openChallenge();
-            wp_remote_post(self::panelUrl() . '/api/plugin/disconnect', [
-                'headers' => ['Content-Type' => 'application/json', 'Accept' => 'application/json'],
-                'body' => wp_json_encode([
-                    'license_key' => $licenseKey,
-                    'site_url' => $siteUrl,
-                ]),
-                'timeout' => 20,
-                'sslverify' => ! preg_match('#(localhost|127\.0\.0\.1|\.local)#', self::panelUrl()),
-            ]);
-            self::closeChallenge();
+            $nonce = self::openChallenge();
+            try {
+                wp_remote_post(self::panelUrl() . '/api/plugin/disconnect', [
+                    'headers' => ['Content-Type' => 'application/json', 'Accept' => 'application/json'],
+                    'body' => wp_json_encode([
+                        'license_key' => $licenseKey,
+                        'site_url' => $siteUrl,
+                        'connect_nonce' => $nonce,
+                    ]),
+                    'timeout' => 20,
+                    'sslverify' => ! preg_match('#(localhost|127\.0\.0\.1|\.local)#', self::panelUrl()),
+                ]);
+            } finally {
+                self::closeChallenge();
+            }
         }
 
         self::forget();

@@ -539,11 +539,13 @@ class AiRestApi extends WP_REST_Controller
 
         // Secure challenge-response — proves domain control + key possession.
         // Answered only while this site is itself connecting or disconnecting
-        // (AgentAuth::openChallenge, 1.2.2): otherwise anyone holding the license
-        // key could have the panel "connect" this site for them and receive its
-        // signing key.
+        // (AgentAuth::openChallenge, 1.2.2), and only for the request this site
+        // sent: the challenge must bring back the one-time value of that request
+        // (connect_nonce). Otherwise anyone holding the license key could have
+        // the panel "connect" this site for them and receive its signing key.
         if (!empty($challenge)) {
-            if (!AgentAuth::challengeOpen()) {
+            $nonce = $request->get_param('connect_nonce');
+            if (!is_string($nonce) || !AgentAuth::acceptChallenge($nonce)) {
                 return new WP_REST_Response([
                     'success' => false,
                     'message' => __('This site is not connecting right now. Connect it from its Genwave settings.', 'gen-wave')
