@@ -1207,3 +1207,7 @@ msgstr ""
 #: src/Core/AiRestApi.php
 msgid "Cookie check failed"
 msgstr ""
+
+#: src/Handlers/GenerationHandler.php
+msgid "AI writing is busy right now. Try again in a moment."
+msgstr ""

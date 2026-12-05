@@ -44,7 +44,9 @@ class GenerationHandler
     {
         if (is_string($value)) {
             if (in_array($field, self::PLAIN_TEXT_FIELDS, true)) {
-                return $field === 'title' ? sanitize_text_field($value) : sanitize_textarea_field($value);
+                // Tags out, nothing else touched: sanitize_text_field would also
+                // delete "%Ca" from "100%Cashmere" and encode a lone "<".
+                return trim(wp_strip_all_tags($value, $field === 'title'));
             }
             return wp_kses_post($value);
         }
@@ -62,19 +64,29 @@ class GenerationHandler
     }
 
     /**
-     * A generation that produced nothing: close its row and give the user's
-     * daily generation back.
+     * A generation that failed: close its row, and give the user's daily
+     * generation back only when it is certain the agent did not generate or
+     * charge (the request never left, or the agent answered with an error).
+     * After a timeout or an unexpected failure the agent may have done the work,
+     * so the generation stays counted.
      *
      * @param int|null $request_id Row id in gen_requests, or null when none was written.
-     * @param bool     $reserved   Whether AiAccess::reserve() had succeeded.
+     * @param bool     $give_back  Whether nothing can have been charged.
      * @return void
      */
-    private function fail_request($request_id, $reserved)
+    private function fail_request($request_id, $give_back)
     {
         $this->close_request($request_id, 'failed');
-        if ($reserved) {
+        if ($give_back) {
             AiAccess::release();
         }
+    }
+
+    /** Whether a failed HTTP call may still have reached the agent (it timed out mid-request). */
+    private static function may_have_reached_agent($error)
+    {
+        $text = strtolower((string) $error->get_error_message());
+        return strpos($text, 'timed out') !== false || strpos($text, 'timeout') !== false || strpos($text, 'curl error 28') !== false;
     }
 
     /**
@@ -87,7 +99,9 @@ class GenerationHandler
         global $wpdb;
         $wp_request_id = null;
         $post_request_id = null;
-        $reserved = false;
+        // True from the moment a generation is taken until the request is sent to
+        // the agent: only in that window is it certain that nothing was charged.
+        $give_back = false;
 
         try {
             // SECURITY: Verify nonce for CSRF protection
@@ -179,12 +193,17 @@ class GenerationHandler
                 wp_send_json_error(['message' => __('Your role cannot use AI writing on this site. Ask an administrator.', 'gen-wave')]);
                 return;
             }
-            // Taken now, in one atomic step, and given back if nothing is generated.
-            if (!AiAccess::reserve()) {
+            // Taken now, one request at a time, and given back if the agent does no work.
+            $taken = AiAccess::reserve();
+            if ($taken === AiAccess::LIMIT_REACHED) {
                 wp_send_json_error(['message' => __('You reached today\'s limit for AI writing. Try again tomorrow, or ask an administrator to raise it.', 'gen-wave')]);
                 return;
             }
-            $reserved = true;
+            if ($taken !== AiAccess::TAKEN) {
+                wp_send_json_error(['message' => __('AI writing is busy right now. Try again in a moment.', 'gen-wave')]);
+                return;
+            }
+            $give_back = true;
 
             // Store current content before generation
             $current_content = '';
@@ -231,7 +250,7 @@ class GenerationHandler
             // Generate validated job_id
             $job_id = $this->generate_validated_job_id();
             if (!$job_id) {
-                $this->fail_request(null, $reserved);
+                $this->fail_request(null, $give_back);
                 wp_send_json_error(['message' => __('Failed to generate job ID. Please try again.', 'gen-wave')]);
                 return;
             }
@@ -255,7 +274,7 @@ class GenerationHandler
                     // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Debug mode only
                     error_log("Genwave: Failed to insert request record: " . $wpdb->last_error);
                 }
-                $this->fail_request(null, $reserved);
+                $this->fail_request(null, $give_back);
                 wp_send_json_error(['message' => __('Failed to create generation request', 'gen-wave')]);
                 return;
             }
@@ -285,7 +304,7 @@ class GenerationHandler
                     // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Debug mode only
                     error_log("Genwave: Failed to insert post request: " . $wpdb->last_error);
                 }
-                $this->fail_request($wp_request_id, $reserved);
+                $this->fail_request($wp_request_id, $give_back);
                 wp_send_json_error(['message' => __('Failed to create post request', 'gen-wave')]);
                 return;
             }
@@ -342,6 +361,8 @@ class GenerationHandler
                 : 'https://agent.genwave.ai';
             $agent_is_local = preg_match('#(localhost|127\.0\.0\.1|\.local)#', $agent_base) === 1;
 
+            // From here the agent may generate and charge, whatever comes back.
+            $give_back = false;
             $agent_response = wp_remote_post(rtrim($agent_base, '/') . '/generate-single', [
                 'headers' => [
                     'Content-Type'  => 'application/json',
@@ -369,7 +390,8 @@ class GenerationHandler
             ]);
 
             if (is_wp_error($agent_response)) {
-                $this->fail_request($wp_request_id, $reserved);
+                // A call that never connected did no work; one that timed out may have.
+                $this->fail_request($wp_request_id, !self::may_have_reached_agent($agent_response));
                 wp_send_json_error([
                     /* translators: %s: error message */
                     'message' => sprintf(__('Error generating content: %s', 'gen-wave'), sanitize_text_field($agent_response->get_error_message())),
@@ -400,15 +422,17 @@ class GenerationHandler
                 if ($msg === '') {
                     $msg = __('Generation failed', 'gen-wave');
                 }
-                $this->fail_request($wp_request_id, $reserved);
+                // The agent answered with an error: it generated nothing it charged for.
+                $this->fail_request($wp_request_id, true);
                 wp_send_json_error(['message' => $msg]);
                 return;
             }
 
-            // Clean the whole results part here, once, whatever its shape, so every
-            // screen that shows it or puts it in an editor gets safe text.
-            if (isset($result['results'])) {
-                $result['results'] = self::clean_generated($result['results']);
+            // Clean the whole answer here, once, whatever its shape, so every screen
+            // that shows it or puts it in an editor gets safe text.
+            $result = self::clean_generated($result);
+            if (!is_array($result)) {
+                $result = [];
             }
 
             // Sync the balance everywhere: the shared option the agent uses + the
@@ -437,7 +461,7 @@ class GenerationHandler
                 // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Debug mode only
                 error_log('Genwave Generate Single: Stack trace: ' . $e->getTraceAsString());
             }
-            $this->fail_request($wp_request_id, $reserved);
+            $this->fail_request($wp_request_id, $give_back);
             wp_send_json_error([
                 'message' => __('Generation failed', 'gen-wave'),
             ]);

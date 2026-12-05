@@ -69,9 +69,9 @@ class Enqueue {
             return;
         }
 
-        // A role that may not use AI writing gets no AI box (MetaBox), so it needs
-        // none of its scripts, styles or nonces either.
-        if (!AiAccess::userCan()) {
+        // Where there is no AI box (a page, a role that may not use AI writing, or
+        // Genwave Pro bringing its own), none of its scripts, styles or nonces load.
+        if (!\GenWavePlugin\MetaBox::should_show((string) $screen->post_type)) {
             return;
         }
 

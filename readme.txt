@@ -21,7 +21,7 @@ This plugin is the starting point. It connects your site to your Genwave account
 = What this plugin does =
 
 * **Connect your site.** Click "Connect to Genwave", sign in or create a free account, and approve the site. There is no key to copy. If you prefer, you can paste your license key instead.
-* **AI writing.** Pick a product or a post and ask for a new title, description or short description. You can add your own instructions and choose the language. You read the text first and save it only if you like it.
+* **AI writing.** Pick a product or a post and ask for a new title, description or short description. You can add your own instructions and choose the language. You read the text first and save it only if you like it. Editors and administrators can use it, and an administrator can change who can use it and how many times a day on the Account screen.
 * **Genwave plugins.** See the Genwave plugins (Genwave Agent, Genwave Chatbot and Genwave Elements) and whether each one is installed and active on your site. A link takes you to your Genwave account to download any that are missing. This plugin never installs or activates other plugins for you.
 * **Overview.** See whether your site is connected, whether Genwave Agent is installed and active, and a link to your usage and plan.
 * **Maintenance.** Check and repair the few database tables this plugin keeps. Nothing is deleted.
@@ -100,6 +100,10 @@ Genwave is free to start, with no credit card needed. The Free plan includes lim
 = Which languages does it support? =
 
 AI writing can write in English, Hebrew, Arabic, Spanish, French, German, Italian, Portuguese, Russian, Chinese, Japanese, Dutch, Polish, Turkish and Hindi. The Genwave screens are in English and Hebrew, and they work in right-to-left languages.
+
+= Who on my site can use AI writing? =
+
+Editors and administrators, unless you change it. Each use counts toward your Genwave plan, so an administrator decides who can use it and how many times a day each person can ask. You set both on the Account screen, under "Who can use AI writing". Administrators have no daily limit.
 
 = Does it work with WooCommerce? =
 

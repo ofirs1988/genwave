@@ -14,17 +14,21 @@ generically.
 - **Generated text is cleaned on the server.** `GenerationHandler` cleans the
   whole results part of the agent's answer before it returns it: a description
   goes through `wp_kses_post`, a title or short description is plain text
-  (tags removed), and anything nested deeper than expected is dropped. The AI
+  (`wp_strip_all_tags`, so `&` and `100%Cashmere` stay as written), and
+  anything nested deeper than expected is dropped. The whole answer is cleaned,
+  not only its `results` part. The AI
   writing page and the AI box in the editor receive safe text whichever user
   asked for it.
 - **Error text from the agent is plain text.** The message is passed through
   `sanitize_text_field` in PHP, and `metabox.js` escapes it in the status line.
 - **The REST nonce is checked when another plugin's denial is cleared.**
   `allow_own_routes_through()` now does core's cookie step itself for a
-  cookie-authenticated request (no nonce: continue logged out; wrong nonce:
-  `rest_cookie_invalid_nonce`), and `check_admin_permission` requires a valid
-  nonce for a cookie request too. Requests authenticated another way, such as
-  an application password, are not affected.
+  logged-in request (no nonce: continue logged out; wrong nonce:
+  `rest_cookie_invalid_nonce`, sent with no-cache headers), and
+  `check_admin_permission` requires a valid nonce too. One rule for both
+  (`nonce_state()`): a logged-in user needs a valid REST nonce unless the
+  request was authenticated by an application password. The nonce is read in
+  core's order, `_wpnonce` first, then `X-WP-Nonce`.
 - **Balance refresh is for administrators.** `genwave_refresh_credits` (and the
   old `genwave_refresh_tokens` name) now require `manage_options`.
 - **Product list needs a product capability.** `genwave_get_all_products`
@@ -43,10 +47,14 @@ generically.
   `genwave_ai_capability`, default `edit_others_posts`, so Editors and above)
   and a number of generations per user per day (`genwave_ai_daily_limit`,
   default 50, 0 = no limit; administrators are not limited; counted in user
-  meta `genwave_ai_usage_<blog id>_count` / `_day`, taken in one atomic UPDATE
-  before the paid call and given back when nothing is generated).
+  meta `genwave_ai_usage_<blog id>` as a day and a count, read and written
+  under a named database lock so parallel requests take their turn, also at
+  the first use of a day). A generation is taken before the paid call and
+  given back only when the agent did no work: the request never left, or the
+  agent answered with an error. After a timeout it stays counted.
   `genwave_generate_single` enforces both, the edit-screen scripts and nonces
-  are not loaded for a role below the choice,
+  load only where the AI box is shown (one rule, `MetaBox::should_show()`: not
+  on pages, not for a role below the choice, not when Genwave Pro is active),
   the AI box is not registered for a role below the choice, and the Account
   screen has a "Who can use AI writing" card (`genwave_save_ai_access`).
   **Behaviour change:** Authors and Contributors no longer see the AI box

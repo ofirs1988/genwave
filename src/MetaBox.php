@@ -24,12 +24,31 @@ class MetaBox {
     }
 
     /**
-     * Register meta boxes for posts and products
+     * Whether the AI box is shown on the edit screen of a post type, for the
+     * current user. The one rule for registering the box and for loading its
+     * scripts and nonces (Core\Enqueue).
+     *
+     * @param string $post_type The post type of the edit screen.
+     * @return bool
      */
-    public function register_meta_boxes() {
+    public static function should_show($post_type) {
+        // Genwave Pro brings its own box.
+        if (defined('GEN_WAVE_PRO_VERSION')) {
+            return false;
+        }
         // The box spends the connected account's AI credits: only roles the
         // administrator allowed see it (Core\AiAccess; Editors and above by default).
         if (!\GenWavePlugin\Core\AiAccess::userCan()) {
+            return false;
+        }
+        return $post_type === 'post' || ($post_type === 'product' && class_exists('WooCommerce'));
+    }
+
+    /**
+     * Register meta boxes for posts and products
+     */
+    public function register_meta_boxes() {
+        if (!self::should_show('post')) {
             return;
         }
 
@@ -44,7 +63,7 @@ class MetaBox {
         );
 
         // Add metabox for WooCommerce products if WooCommerce is active
-        if (class_exists('WooCommerce')) {
+        if (self::should_show('product')) {
             add_meta_box(
                 'genwave_generate_box',
                 __('Genwave - AI Generate', 'gen-wave'),
