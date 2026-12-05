@@ -518,17 +518,18 @@ class AiRestApi extends WP_REST_Controller
     }
 
     /**
-     * Domain verification endpoint for the Laravel backend.
+     * Domain verification endpoint for the Genwave panel.
      *
-     * Two modes:
-     *  - Secure challenge-response (auto-connect): ?challenge=NONCE
-     *    Returns challenge_response = HMAC-SHA256(NONCE, license_key). Because the
-     *    HMAC is keyed with the site's stored license key, a correct response proves
-     *    BOTH that the Genwave plugin runs on this exact domain AND that it holds the
-     *    matching license — without ever transmitting the key. The backend recomputes
-     *    the same HMAC from its own copy of the key and compares.
-     *  - Legacy token echo (DNS/file/manual verification): ?token=VERIFICATION_TOKEN
-     *    Kept for backward compatibility with the existing verification flows.
+     * Challenge-response: ?challenge=VALUE&connect_nonce=ONE_TIME_VALUE
+     * Returns challenge_response = HMAC-SHA256(VALUE, license_key). Because the
+     * HMAC is keyed with the site's stored license key, a correct response proves
+     * BOTH that the Genwave plugin runs on this exact domain AND that it holds the
+     * matching license, without ever transmitting the key. The panel recomputes
+     * the same HMAC from its own copy of the key and compares.
+     *
+     * connect_nonce is the one-time value this site sent to the panel with its
+     * own connect or disconnect request (AgentAuth::openChallenge). A challenge
+     * without it, or with any other value, is refused (1.3.7).
      *
      * Endpoint: GET /wp-json/gen-wave/v1/verify-domain
      */

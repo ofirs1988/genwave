@@ -36,36 +36,37 @@ class AgentAuth
      * value that goes to the panel in that request, and the challenge is
      * answered only when it brings the same value back, once. A challenge the
      * panel sends for someone else's request during the window is refused.
+     * Each window is stored under its own value, so two requests at the same
+     * time (a double click, two administrators) do not touch each other's.
      */
-    private const CHALLENGE_WINDOW = 'genwave_challenge_open';
+    private const CHALLENGE_WINDOW = 'genwave_challenge_';
 
-    /** Open the window and return the one-time value to send to the panel. */
+    /** Open a window and return its one-time value, to send to the panel. */
     public static function openChallenge(): string
     {
         $nonce = bin2hex(random_bytes(16));
-        set_transient(self::CHALLENGE_WINDOW, $nonce, 5 * MINUTE_IN_SECONDS);
+        set_transient(self::CHALLENGE_WINDOW . $nonce, 1, 5 * MINUTE_IN_SECONDS);
         return $nonce;
     }
 
-    public static function closeChallenge(): void
+    /** Close the window opened with this value. True when it was still open. */
+    public static function closeChallenge(string $nonce): bool
     {
-        delete_transient(self::CHALLENGE_WINDOW);
+        if (!preg_match('/^[0-9a-f]{32}$/D', $nonce)) {
+            return false;
+        }
+        return (bool) delete_transient(self::CHALLENGE_WINDOW . $nonce);
     }
 
     /**
-     * Whether a challenge carrying this one-time value is the one this site
-     * asked for. A match uses the value up.
+     * Whether a challenge carrying this one-time value is one this site asked
+     * for. Closing the window is the test: of two challenges that arrive
+     * together with the same value, only one finds it open.
      */
     public static function acceptChallenge(string $nonce): bool
     {
-        $open = get_transient(self::CHALLENGE_WINDOW);
-        if (!is_string($open) || $open === '' || $nonce === '' || !hash_equals($open, $nonce)) {
-            return false;
-        }
-        self::closeChallenge();
-        return true;
+        return self::closeChallenge($nonce);
     }
-
     /** True once the site has completed the signed connect. */
     public static function isConnected(): bool
     {
@@ -99,7 +100,7 @@ class AgentAuth
             ]);
         } finally {
             // Also when the request throws: the window never stays open.
-            self::closeChallenge();
+            self::closeChallenge($nonce);
         }
 
         if (is_wp_error($response)) {
@@ -156,7 +157,7 @@ class AgentAuth
                     'sslverify' => ! preg_match('#(localhost|127\.0\.0\.1|\.local)#', self::panelUrl()),
                 ]);
             } finally {
-                self::closeChallenge();
+                self::closeChallenge($nonce);
             }
         }
 
