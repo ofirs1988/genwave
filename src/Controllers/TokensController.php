@@ -57,11 +57,11 @@ class TokensController{
         }
 
         $is_local = preg_match('#(localhost|127\.0\.0\.1|\.local)#', $base) === 1;
-        $response = wp_remote_get(rtrim($base, '/') . '/credits', [
+        $response = wp_remote_get(rtrim($base, '/') . '/credits', \GenWavePlugin\Core\AgentAuth::signed([
             'headers' => $headers,
             'timeout' => 20,
             'sslverify' => !$is_local,
-        ]);
+        ]));
 
         if (is_wp_error($response)) {
             // Network problem — credentials are probably fine, don't wipe them.

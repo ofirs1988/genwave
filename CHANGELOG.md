@@ -4,6 +4,20 @@ Developer-facing changelog for the Genwave (free / anchor) plugin. The customer
 changelog for WordPress.org lives in `readme.txt` and is written at release time
 (security items are described there generically, not by vulnerability).
 
+## 1.3.8 (unreleased)
+
+### Security
+
+- **The site's signature goes only on requests a Genwave plugin marked as its
+  own.** `AgentAuth::signOutbound` used to sign every WordPress request to the
+  agent host, whichever code made it. It now signs a request that carries
+  `AgentAuth::SIGN_ARG` (`'genwave_sign' => true`, or
+  `AgentAuth::signed($args)`); this plugin marks its two agent calls
+  (`/credits`, `/generate-single`). The old rule stays only on a site that
+  runs a Genwave plugin which does not mark yet: a loaded Agent or Chatbot, or
+  any active `genwave-*` plugin, whose folder name is not in the
+  `genwave_plugins_marking_requests` filter. A plugin that marks adds itself
+  there.
 ## 1.3.7 (unreleased)
 
 ### Security

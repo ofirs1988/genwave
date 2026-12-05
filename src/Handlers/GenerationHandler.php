@@ -438,6 +438,7 @@ class GenerationHandler
                 ]),
                 'timeout'   => 60,
                 'sslverify' => !$agent_is_local,
+                \GenWavePlugin\Core\AgentAuth::SIGN_ARG => true,
             ]);
 
             if (is_wp_error($agent_response)) {

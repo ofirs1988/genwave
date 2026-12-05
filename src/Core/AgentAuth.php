@@ -178,8 +178,9 @@ class AgentAuth
 
     /**
      * Register the global outbound signer. One filter on the anchor plugin signs
-     * EVERY request to the agent host — from this plugin and the Agent/Chatbot
-     * plugins alike — since they all share the connection stored here.
+     * the requests to the agent that this plugin and the Agent/Chatbot plugins
+     * mark as theirs, since they all share the connection stored here (see
+     * signOutbound for the rule and its one exception).
      */
     public static function register(): void
     {
@@ -287,10 +288,57 @@ class AgentAuth
         exit;
     }
 
-    /** Inject X-GW-* signing headers on any outbound request to the agent host. */
+    /** The request argument a Genwave plugin sets to have its request to the agent signed. */
+    public const SIGN_ARG = 'genwave_sign';
+
+    /** Request arguments marked as Genwave's own: AgentAuth::signed(['timeout' => 20, ...]). */
+    public static function signed(array $args = []): array
+    {
+        $args[self::SIGN_ARG] = true;
+        return $args;
+    }
+
+    /**
+     * True while a Genwave plugin on this site still relies on the old rule
+     * (every request to the agent host is signed) because it does not mark its
+     * requests yet. A plugin that marks them says so by adding its folder name
+     * to the `genwave_plugins_marking_requests` filter.
+     */
+    private static function hostSigningNeeded(): bool
+    {
+        $marking = (array) apply_filters('genwave_plugins_marking_requests', ['gen-wave']);
+        if (defined('GENWAVE_AGENT_VERSION') && !in_array('genwave-agent', $marking, true)) {
+            return true;
+        }
+        if (defined('GENWAVE_CHATBOT_VERSION') && !in_array('genwave-chatbot', $marking, true)) {
+            return true;
+        }
+        $active = (array) get_option('active_plugins', []);
+        if (is_multisite()) {
+            $active = array_merge($active, array_keys((array) get_site_option('active_sitewide_plugins', [])));
+        }
+        foreach ($active as $file) {
+            $folder = strtok((string) $file, '/');
+            if (strpos($folder, 'genwave-') === 0 && !in_array($folder, $marking, true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Inject X-GW-* signing headers on a request to the agent that a Genwave
+     * plugin marked as its own (SIGN_ARG). The host alone is not enough: any
+     * code can make WordPress fetch an address on the agent host. The one
+     * exception is a site running a Genwave plugin that does not mark its
+     * requests yet (hostSigningNeeded).
+     */
     public static function signOutbound($args, $url)
     {
         if (!self::isConnected() || !self::isAgentUrl($url)) {
+            return $args;
+        }
+        if (empty($args[self::SIGN_ARG]) && !self::hostSigningNeeded()) {
             return $args;
         }
         $method = strtoupper($args['method'] ?? 'GET');
