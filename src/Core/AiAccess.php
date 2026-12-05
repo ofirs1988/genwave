@@ -12,7 +12,8 @@ if (!defined('ABSPATH')) {
  * Every generation is charged to the Genwave account the administrator
  * connected, and the signed request names the site only, so the limits have to
  * be enforced here: the administrator picks the lowest role that may generate
- * (Editors and above by default) and a daily number of generations per user.
+ * (by default everyone who can edit posts, as before this setting existed) and
+ * a daily number of generations per user, which is what bounds the spend.
  * Administrators are never limited.
  */
 class AiAccess
@@ -20,7 +21,7 @@ class AiAccess
     /** Capabilities an administrator can choose from, widest last. */
     const LEVELS = ['manage_options', 'edit_others_posts', 'publish_posts', 'edit_posts'];
 
-    const DEFAULT_CAPABILITY = 'edit_others_posts';
+    const DEFAULT_CAPABILITY = 'edit_posts';
     const DEFAULT_DAILY_LIMIT = 50;
     const MAX_DAILY_LIMIT = 10000;
 

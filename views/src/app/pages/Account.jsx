@@ -176,7 +176,7 @@ function Connected({ a, d, agent, onDisconnect }) {
 
 /** Who may use AI writing on this site and how much a day (Core\AiAccess). */
 function AiAccessCard({ d }) {
-    const [capability, setCapability] = useState(d.aiAccess?.capability || 'edit_others_posts');
+    const [capability, setCapability] = useState(d.aiAccess?.capability || 'edit_posts');
     const [limit, setLimit] = useState(String(d.aiAccess?.dailyLimit ?? 50));
     const [busy, setBusy] = useState(false);
     const [result, setResult] = useState(null);

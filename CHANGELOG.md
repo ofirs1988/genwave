@@ -48,7 +48,8 @@ or 1.3.5). The customer changelog describes these generically.
 
 - **AI writing has an owner-set role and a daily limit.** New `Core\AiAccess`:
   the administrator chooses the lowest role that may generate (options
-  `genwave_ai_capability`, default `edit_others_posts`, so Editors and above)
+  `genwave_ai_capability`, default `edit_posts`, so everyone who can edit
+  posts, as before)
   and a number of generations per user per day (`genwave_ai_daily_limit`,
   default 50, 0 = no limit; administrators are not limited; counted in user
   meta `genwave_ai_usage_<blog id>` as one number, the day times 100000 plus
@@ -66,8 +67,9 @@ or 1.3.5). The customer changelog describes these generically.
   on pages, not for a role below the choice, not when Genwave Pro is active),
   the AI box is not registered for a role below the choice, and the Account
   screen has a "Who can use AI writing" card (`genwave_save_ai_access`).
-  **Behaviour change:** Authors and Contributors no longer see the AI box
-  unless the administrator widens the role.
+  **Behaviour change:** the same roles see the AI box as before, but each
+  user other than an administrator is now limited to 50 generations a day
+  until the administrator changes the number.
 - **The full license key never reaches the browser.** `AdminApp::data()` sends
   only the masked key; the key field on the Account screen shows it as a
   placeholder, and "Try the saved key again" reconnects with the stored key.

@@ -39,7 +39,7 @@ class MetaBox {
             return false;
         }
         // The box spends the connected account's AI credits: only roles the
-        // administrator allowed see it (Core\AiAccess; Editors and above by default).
+        // administrator allowed see it (Core\AiAccess; by default everyone who can edit posts).
         if (!\GenWavePlugin\Core\AiAccess::userCan()) {
             return false;
         }
