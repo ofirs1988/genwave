@@ -17,7 +17,8 @@ changelog for WordPress.org lives in `readme.txt` and is written at release time
   runs a Genwave plugin which does not mark yet: a loaded Agent or Chatbot, or
   any other active `genwave-*` plugin, that is not named in the
   `genwave_plugins_marking_requests` filter. A plugin that marks adds its
-  published name there (`genwave-chatbot`) and writes the argument as a plain
+  published name there (`genwave-chatbot`), plus its folder name when it is
+  installed under another one, and writes the argument as a plain
   string, since the constant and helper do not exist before 1.3.8. Elements
   and Transfer never call the agent and are listed from the start.
 - The reconnect notice follows only requests this plugin signed

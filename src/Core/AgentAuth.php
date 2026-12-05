@@ -311,7 +311,8 @@ class AgentAuth
      * True while a Genwave plugin on this site still relies on the old rule
      * (every request to the agent host is signed) because it does not mark its
      * requests yet. A plugin that marks them adds its name, as it is published
-     * ('genwave-chatbot'), to the `genwave_plugins_marking_requests` filter.
+     * ('genwave-chatbot'), to the `genwave_plugins_marking_requests` filter,
+     * and the name of the folder it is installed in when that is different.
      * Listed from the start: this plugin, and the Genwave plugins that never
      * call the agent.
      */
@@ -327,25 +328,15 @@ class AgentAuth
         if (defined('GENWAVE_CHATBOT_VERSION') && !in_array('genwave-chatbot', $marking, true)) {
             return true;
         }
-        // Any other Genwave plugin, by its folder. A folder is a listed plugin's
-        // when it is that name or starts with it ("genwave-chatbot-main").
+        // Any other Genwave plugin, by its folder, which must be listed as it is:
+        // a plugin installed under another folder name lists that name too.
         $active = (array) get_option('active_plugins', []);
         if (is_multisite()) {
             $active = array_merge($active, array_keys((array) get_site_option('active_sitewide_plugins', [])));
         }
         foreach ($active as $file) {
             $folder = explode('/', (string) $file, 2)[0];
-            if (strpos($folder, 'genwave-') !== 0) {
-                continue;
-            }
-            $listed = false;
-            foreach ($marking as $name) {
-                if (is_string($name) && $name !== '' && strpos($folder, $name) === 0) {
-                    $listed = true;
-                    break;
-                }
-            }
-            if (!$listed) {
+            if (strpos($folder, 'genwave-') === 0 && !in_array($folder, $marking, true)) {
                 return true;
             }
         }
@@ -361,6 +352,8 @@ class AgentAuth
      */
     public static function signOutbound($args, $url)
     {
+        // Ours to set, never the caller's.
+        unset($args[self::SIGNED_HERE]);
         if (!self::isConnected() || !self::isAgentUrl($url)) {
             return $args;
         }
