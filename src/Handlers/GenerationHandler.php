@@ -64,11 +64,11 @@ class GenerationHandler
     /**
      * A plain-text field (a title, a short description) with every tag removed.
      *
-     * wp_kses with no allowed tags removes the tags and leaves the text as
-     * entities; the entities are then turned back, so "Tom & Jerry", "I <3 cats"
-     * and "100%Cashmere" read as written in a text field. If turning them back
-     * would spell a tag (the text held an encoded "<img ...>"), the encoded form
-     * is kept: this value is also shown through innerHTML on the AI writing page.
+     * "Tom & Jerry", "5 < 6 and 8 > 7", "I <3 cats" and "100%Cashmere" come out
+     * as written; "<b>Tom</b>" comes out as "Tom"; a script or style element
+     * goes with its contents. The result never holds a "<" directly before a
+     * letter, so it cannot open a tag: this value is also shown through
+     * innerHTML on the AI writing page.
      *
      * @param string $value       The generated text.
      * @param bool   $single_line Whether line breaks become spaces (a title).
@@ -76,13 +76,24 @@ class GenerationHandler
      */
     private static function plain_text($value, $single_line)
     {
-        $encoded = wp_kses($value, []);
-        if ($single_line) {
-            $encoded = preg_replace('/\s+/', ' ', $encoded);
-        }
-        $encoded = trim((string) $encoded);
-        $decoded = wp_specialchars_decode($encoded, ENT_QUOTES);
-        return preg_match('/<[a-z\/!?]/i', $decoded) ? $encoded : $decoded;
+        $lone = "\x02gw-lt\x03";
+        $open = "\x02gw-lt-sp\x03";
+        $value = str_replace([$lone, $open], '', (string) $value);
+
+        // A "<" that cannot start a tag ("5 < 6", "I <3 cats") is text: keep it
+        // away from the tag stripper, which would cut everything after it.
+        $value = preg_replace('/<(?![a-zA-Z\/!?])/', $lone, $value);
+        // A "<" before a letter with no ">" anywhere after it ("A<B & C") is text
+        // too. It comes back as "< " so that it can never open a tag, wherever
+        // the text is shown.
+        $value = preg_replace('/<(?=[a-zA-Z\/!?][^>]*$)/', $open, (string) $value);
+
+        // Real tags go, with the contents of script and style.
+        $value = wp_strip_all_tags((string) $value, $single_line);
+
+        $value = str_replace([$lone, $open], ['<', '< '], $value);
+        // Whatever happened above, the result holds nothing that opens a tag.
+        return trim((string) preg_replace('/<(?=[a-zA-Z\/!?])/', '< ', $value));
     }
 
     /**
@@ -118,7 +129,7 @@ class GenerationHandler
      */
     private static function never_reached_agent($error)
     {
-        if (in_array($error->get_error_code(), ['http_request_not_executed', 'http_request_block'], true)) {
+        if ($error->get_error_code() === 'http_request_not_executed') {
             return true;
         }
         $text = (string) $error->get_error_message();
@@ -461,11 +472,14 @@ class GenerationHandler
                 if ($msg === '') {
                     $msg = __('Generation failed', 'gen-wave');
                 }
-                // Only an error the agent itself wrote (parsed JSON with its detail or
-                // message) shows it charged nothing. A gateway page in front of it
-                // (502, 504) does not: the agent may still have finished the work.
+                // Give the generation back when the agent did no work: it wrote the
+                // error itself (parsed JSON with its detail or message), or the
+                // server in front of it could not reach it at all (502, 503 and
+                // Cloudflare's 521-523: down or restarting). A gateway timeout
+                // (504, 524) is different: the agent may still have finished.
                 $from_agent = is_array($result) && (isset($result['detail']) || isset($result['message']) || isset($result['error']));
-                $this->fail_request($wp_request_id, $from_agent);
+                $unreachable = in_array((int) $code, [502, 503, 521, 522, 523], true);
+                $this->fail_request($wp_request_id, $from_agent || $unreachable);
                 wp_send_json_error(['message' => $msg]);
                 return;
             }

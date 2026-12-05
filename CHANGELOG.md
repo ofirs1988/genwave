@@ -14,10 +14,10 @@ or 1.3.5). The customer changelog describes these generically.
 - **Generated text is cleaned on the server.** `GenerationHandler` cleans the
   whole results part of the agent's answer before it returns it: a description
   goes through `wp_kses_post`, a title or short description is plain text
-  (tags removed with `wp_kses` and no allowed tags, entities turned back, so
-  `&`, `I <3 cats` and `100%Cashmere` stay as written; text that would then
-  spell a tag stays encoded), and anything nested deeper than expected is
-  dropped. The whole answer is cleaned,
+  (`wp_strip_all_tags`, with a `<` that cannot start a tag kept as text, so
+  `&`, `5 < 6 and 8 > 7`, `I <3 cats` and `100%Cashmere` stay as written;
+  the result never holds a `<` directly before a letter), and anything nested
+  deeper than expected is dropped. The whole answer is cleaned,
   not only its `results` part. The AI
   writing page and the AI box in the editor receive safe text whichever user
   asked for it.
@@ -31,7 +31,7 @@ or 1.3.5). The customer changelog describes these generically.
   (`nonce_state()`): a user logged in by the login cookie of the request needs
   a valid REST nonce; a request authenticated by an application password, a
   token or a signature does not. The cookie is validated directly, not read
-  from core's `\$wp_rest_auth_cookie`. The nonce is picked exactly as core
+  from core's `$wp_rest_auth_cookie`. The nonce is picked exactly as core
   picks it: `_wpnonce` when present (even empty), otherwise `X-WP-Nonce`.
 - **Balance refresh is for administrators.** `genwave_refresh_credits` (and the
   old `genwave_refresh_tokens` name) now require `manage_options`.
@@ -57,9 +57,10 @@ or 1.3.5). The customer changelog describes these generically.
   requests cannot pass on the same reading (also the first of a day, and a
   user's first ever, where the row is inserted only if absent). It is given
   back only when the agent certainly did no work: the request never left
-  (host not found, connection refused, TLS failure), or the agent itself
-  answered with an error. After a read timeout, a broken reply or a gateway
-  error page it stays counted.
+  (host not found, connection refused, TLS failure), the agent itself
+  answered with an error, or the server in front of it could not reach it
+  (502, 503, 521-523). After a read timeout, a broken reply or a gateway
+  timeout (504, 524) it stays counted.
   `genwave_generate_single` enforces both, the edit-screen scripts and nonces
   load only where the AI box is shown (one rule, `MetaBox::should_show()`: not
   on pages, not for a role below the choice, not when Genwave Pro is active),

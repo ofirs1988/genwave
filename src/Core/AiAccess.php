@@ -88,20 +88,13 @@ class AiAccess
         return 'genwave_ai_usage_' . get_current_blog_id();
     }
 
-    /** Today's count for a user (for display and tests). */
-    public static function usedToday(int $userId): int
-    {
-        $value = (int) get_user_meta($userId, self::metaKey(), true);
-        return intdiv($value, self::DAY_FACTOR) === (int) wp_date('Ymd') ? $value % self::DAY_FACTOR : 0;
-    }
-
     /**
      * Take one of today's generations for the current user, before the paid call.
      *
      * One UPDATE does everything: it starts a new day at 1, or adds 1 to today's
      * count, and only when the limit is not reached. The database runs it as one
      * step, so requests sent at the same moment (also the first of a day) cannot
-     * pass on the same reading, on any MySQL or MariaDB setup.
+     * pass on the same reading.
      *
      * @return string TAKEN, LIMIT_REACHED (today's number is used up), or UNAVAILABLE
      *                (the counter could not be written; nothing was taken).
@@ -122,11 +115,17 @@ class AiAccess
         $today = (int) wp_date('Ymd');
         $factor = self::DAY_FACTOR;
 
-        // The row has to exist for the UPDATE to act on it. Insert-if-absent in one
-        // statement: add_user_meta() checks and inserts in two, so parallel first
-        // requests would each add a row.
+        // The row has to exist, holding a number, for the UPDATE to act on it.
+        // Insert-if-absent in one statement narrows the window in which parallel
+        // first requests each add a row (usermeta has no unique key to rule it
+        // out); if two rows ever exist the UPDATE moves both, so the limit holds.
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one atomic insert-if-absent
-        if (get_user_meta($userId, $key, true) === '') {
+        $stored = get_user_meta($userId, $key, true);
+        if ($stored !== '' && !(is_string($stored) && ctype_digit($stored))) {
+            // Not a number (left by an earlier build): start again from zero, or a
+            // strict SQL mode would refuse the arithmetic below for ever.
+            update_user_meta($userId, $key, '0');
+        } elseif ($stored === '') {
             $wpdb->query($wpdb->prepare(
                 "INSERT INTO {$wpdb->usermeta} (user_id, meta_key, meta_value)
                  SELECT %d, %s, '0' FROM DUAL
@@ -145,13 +144,14 @@ class AiAccess
             "UPDATE {$wpdb->usermeta}
                 SET meta_value = CASE
                     WHEN FLOOR(CAST(meta_value AS UNSIGNED) / %d) = %d THEN CAST(meta_value AS UNSIGNED) + 1
-                    ELSE %d
+                    ELSE CAST(%s AS UNSIGNED)
                 END
               WHERE user_id = %d AND meta_key = %s
                 AND (FLOOR(CAST(meta_value AS UNSIGNED) / %d) <> %d OR MOD(CAST(meta_value AS UNSIGNED), %d) < %d)",
             $factor,
             $today,
-            $today * $factor + 1,
+            // As text: day times factor plus one is past a 32-bit PHP integer.
+            sprintf('%d%05d', $today, 1),
             $userId,
             $key,
             $factor,
