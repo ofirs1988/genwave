@@ -4,7 +4,7 @@ Tags: ai, ai-agent, mcp, claude, ai-assistant
 Requires at least: 5.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.8
+Stable tag: 1.3.9
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -184,6 +184,9 @@ Yes. Each site in the network connects to Genwave on its own.
 5. Genwave Agent, a separate plugin you add from your Genwave account, answering a question about the store
 
 == Changelog ==
+
+= 1.3.9 =
+* A clearer plugin page: example requests, a one-minute setup video and a section on Genwave MCP. The plugin name now says what it does.
 
 = 1.3.8 =
 * Security hardening: only Genwave's own requests are signed.
