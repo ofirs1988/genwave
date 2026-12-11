@@ -1,7 +1,7 @@
 {
   "name": "gen-wave-free",
   "version": "1.0.0",
-  "description": "Genwave - AI Agent",
+  "description": "Genwave - AI Agent and AI Writing for WordPress & WooCommerce",
   "main": "views/src/index.js",
   "scripts": {
     "build": "webpack --mode production",
