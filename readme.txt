@@ -1,24 +1,50 @@
-=== Genwave - AI Agent ===
+=== Genwave - AI Agent and AI Writing for WordPress & WooCommerce ===
 Contributors: ofirs1988
-Tags: ai, ai-agent, ai-writing, content-generation, woocommerce
+Tags: ai, ai-agent, mcp, claude, ai-assistant
 Requires at least: 5.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
 Stable tag: 1.3.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Connect your site to Genwave, write post and product text with AI, and add Genwave Agent to run your site by describing what you need.
+Add an AI agent to WordPress. Write post and product text with AI, then run your site, store and SEO by describing what you need.
 
 == Description ==
 
-Genwave helps you run the WordPress site you already have by describing what you need in plain words. You keep your admin, your theme, your plugins and your checkout. There is nothing to move.
-
-This plugin is the starting point. It connects your site to your Genwave account and adds an AI writing screen for posts and products. Genwave Agent, the chat where you ask for changes to your site, is a separate plugin that you add yourself (see below).
+Genwave is an AI agent for the WordPress site you already have. You describe what you need in plain words, you see what is about to change, and you approve it. You keep your admin, your theme, your plugins and your checkout. There is nothing to move.
 
 https://www.youtube.com/watch?v=eb_tTcoxoKY
 
-[Visit Genwave](https://genwave.ai/) · [Create a free account](https://app.genwave.ai/register)
+This plugin is the starting point. It connects your site to your Genwave account and adds an AI writing screen for posts and products. Genwave Agent, the chat where you ask for changes to your site, is a separate plugin that you add from your Genwave account (see "Get started in two steps" below).
+
+[Visit Genwave](https://genwave.ai/) · [Create a free account](https://app.genwave.ai/register) · [Plans](https://genwave.ai/pricing/)
+
+= What you can ask =
+
+With AI writing, which is part of this plugin:
+
+* "Write a product description for this bag. Keep it short and mention the leather."
+* "Give this post a clearer title."
+* "Write the short description in French."
+
+With Genwave Agent, once you add it:
+
+* "Write a short welcome post for my shop and save it as a draft."
+* "Build a landing page for the winter sale. Keep it as a draft so I can look first."
+* "Which products are almost out of stock?"
+* "Create a 15% coupon for returning customers that ends on Sunday."
+* "Which pages have no SEO description? Write them."
+* "My site shows an error on the checkout page. Find out why."
+
+= Get started in two steps =
+
+https://www.youtube.com/watch?v=2ZbP6akVpnA
+
+1. **Install and connect.** Install this plugin, click "Connect to Genwave", sign in or create a free account, and approve the site. There is no key to copy.
+2. **Add Genwave Agent.** Click "Get Genwave Agent", download its zip from your Genwave account, and upload it under Plugins → Add New → Upload Plugin. Then open Genwave Agent from your WordPress menu and say what you need.
+
+The video above shows both steps, start to finish, in one minute.
 
 = What this plugin does =
 
@@ -40,6 +66,20 @@ Genwave Agent is a separate plugin that adds the agent chat. It is not hosted on
 
 In the agent chat you can work on pages and posts, WooCommerce products, coupons and orders, SEO, images, plugins and errors on your site. The agent can only do what your WordPress user is allowed to do. Learn more on the [Genwave Agent page](https://genwave.ai/agent/).
 
+= You stay in control =
+
+* **Nothing is saved behind your back.** AI writing shows you the text first and saves it only when you click to save.
+* **You see the change before it happens.** Genwave Agent shows what it is about to do. You approve it or change your mind.
+** The agent asks before it publishes.
+* **Your permissions are the limit.** The agent can only do what your WordPress user is allowed to do.
+* **Post and page edits can be put back.** The agent keeps a copy before it edits or deletes a post or a page.
+
+= Use your site from Claude and ChatGPT (Genwave MCP) =
+
+Genwave MCP is the connection between your AI app, such as Claude or ChatGPT, and your WordPress sites. You add Genwave to the app, sign in, choose the sites it may use and whether it may only read or also make changes, and then ask in your own words.
+
+Genwave MCP is included in every paid Genwave plan. It needs a site connected with this plugin and with Genwave Agent. See the [Genwave MCP page](https://genwave.ai/mcp/) for the setup guide.
+
 = Other Genwave products =
 
 * **Genwave Chatbot** answers your visitors' questions using your own pages and products.
@@ -58,6 +98,8 @@ See [genwave.ai](https://genwave.ai/) for details and [genwave.ai/pricing](https
 This plugin talks to Genwave's services only to connect your account and to do what you ask, such as writing a description. Everything is sent over an encrypted (HTTPS) connection. The details, including what is sent and when, are listed under "External services" below.
 
 == Installation ==
+
+Watch the whole setup in one minute: https://www.youtube.com/watch?v=2ZbP6akVpnA
 
 1. In your WordPress admin, go to Plugins → Add New and search for "Genwave".
 2. Click Install Now, then Activate.
@@ -91,13 +133,17 @@ This means Genwave Agent is not installed or not active yet. If it is installed,
 
 WordPress.org plugins may not install software from other servers. Genwave Agent is not hosted on WordPress.org, so you download it from your Genwave account and upload it yourself. It takes about a minute.
 
+= Can I use my site from Claude or ChatGPT? =
+
+Yes, with Genwave MCP, which is included in every paid Genwave plan. Your site needs this plugin and Genwave Agent. You choose which sites the app may use and whether it may make changes. The [Genwave MCP page](https://genwave.ai/mcp/) has the setup guide.
+
 = Is the plugin free? =
 
 Yes. The plugin is free. AI writing and the agent use your Genwave plan, and the Free plan lets you try them.
 
 = How do the plans work? =
 
-Genwave is free to start, with no credit card needed. The Free plan includes limited AI use each month on one site. Pro and Business have no credits to count: normal use is included across the sites on your plan, which share one fair-use allowance, and Genwave Studio is included too. See the current plans on our [pricing page](https://genwave.ai/pricing/).
+Genwave is free to start, with no credit card needed. The Free plan includes limited AI use each month on one site. The paid plans, Starter, Pro and Business, have no credits to count: normal use is included across the sites on your plan, which share one fair-use allowance. Every paid plan has every feature, with Genwave Studio and Genwave MCP included. The plans differ in how much use is included and in the number of sites: one on Starter, up to 3 on Pro and up to 10 on Business. See the current plans on our [pricing page](https://genwave.ai/pricing/).
 
 = Which languages does it support? =
 

@@ -1,6 +1,6 @@
 <?php
 /*
- * Plugin Name: Genwave - AI Agent
+ * Plugin Name: Genwave - AI Agent and AI Writing for WordPress & WooCommerce
  * Description: Run the WordPress site you already have by describing what you need: pages, WooCommerce, plugins, SEO and error fixes. Genwave Agent shows you the plan, you approve it, and it does the work.
  * Version: 1.3.8
  * Author: Genwave.ai
